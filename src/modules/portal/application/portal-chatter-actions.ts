@@ -39,6 +39,7 @@ import {
   resolveTaskWorkerSection,
   verifyClientRecordAccess,
 } from '@/src/modules/portal/infrastructure/portal-record-access'
+import { ensureDirectMessageActivity } from '@/src/modules/portal/infrastructure/odoo-chatter-activity'
 import { createAttachmentsForRecord } from '@/src/modules/portal/infrastructure/odoo-attachments-repository'
 import {
   isOdooApiConfigured,
@@ -541,6 +542,13 @@ export async function postRecordMessageAction(
         })
       })
     }
+
+    after(() => {
+      void ensureDirectMessageActivity({ kind: input.kind, recordId }).catch((error) => {
+        // Best-effort: el mensaje ya está publicado; sin actividad el gestor solo lo ve en el chatter.
+        console.error('[chatter] no se pudo crear la actividad en Odoo', error)
+      })
+    })
 
     after(() => {
       if (!hadAttachments) return

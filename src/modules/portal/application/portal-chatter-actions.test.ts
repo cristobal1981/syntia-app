@@ -94,6 +94,9 @@ vi.mock('@/src/modules/portal/infrastructure/portal-record-watch-state.supabase'
 vi.mock('@/src/modules/directory/application/resolve-actor-id', () => ({
   resolveDirectoryActorId: vi.fn().mockResolvedValue('actor-1'),
 }))
+vi.mock('@/src/modules/portal/infrastructure/odoo-chatter-activity', () => ({
+  ensureDirectMessageActivity: vi.fn().mockResolvedValue(false),
+}))
 vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), updateTag: vi.fn() }))
 
