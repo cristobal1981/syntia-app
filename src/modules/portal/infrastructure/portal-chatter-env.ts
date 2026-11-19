@@ -44,6 +44,16 @@ export function getDefaultChatterCommentSubtypeId(): number {
   return getChatterCommentSubtypeIdFromEnv() ?? DEFAULT_COMMENT_SUBTYPE_ID
 }
 
+/** res.users al que va la actividad «Mensaje directo desde Syntia» si el registro no tiene responsable. */
+export function getChatterActivityFallbackUserId(): number | null {
+  const raw = process.env.ODOO_CHATTER_ACTIVITY_FALLBACK_USER_ID?.trim()
+  if (!raw) return null
+
+  const parsed = Number.parseInt(raw, 10)
+  if (!Number.isInteger(parsed) || parsed <= 0) return null
+  return parsed
+}
+
 const DEFAULT_NOTIFICATIONS_POLL_INTERVAL_MS = 30_000
 const DEFAULT_NOTIFICATIONS_POLL_MAX_INTERVAL_MS = 300_000
 
