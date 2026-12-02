@@ -54,5 +54,5 @@ export async function signInAction(
   }
 
   await establishPortalSession(user)
-  redirect('/dashboard')
+  redirect('/dashboard?entering=1')
 }

@@ -71,11 +71,11 @@ describe('finalizeRecoverySessionAction', () => {
     expect(redirect).not.toHaveBeenCalled()
   })
 
-  it('camino feliz: establece la sesión con el usuario resuelto (no el de auth) y redirige a /dashboard', async () => {
+  it('camino feliz: establece la sesión con el usuario resuelto (no el de auth) y redirige a /dashboard con entering=1 (overlay de entrada desde el primer render)', async () => {
     await finalizeRecoverySessionAction()
 
     expect(establishPortalSession).toHaveBeenCalledWith(portalUser)
-    expect(redirect).toHaveBeenCalledWith('/dashboard')
+    expect(redirect).toHaveBeenCalledWith('/dashboard?entering=1')
     expect(establishPortalSession.mock.invocationCallOrder[0]).toBeLessThan(
       redirect.mock.invocationCallOrder[0]
     )
