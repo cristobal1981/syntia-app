@@ -3,7 +3,7 @@
 import { ArrowUpRight } from 'lucide-react'
 import { AnimatePresence, LazyMotion, domAnimation, m } from 'framer-motion'
 import { usePathname } from 'next/navigation'
-import { Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { portal } from '@/content/portal'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
@@ -37,10 +37,7 @@ import { PushSubscriptionGuard } from '@/src/modules/push/ui/push-subscription-g
 import { PortalOfflineBanner } from '@/src/modules/portal/ui/portal-offline-banner'
 import { PortalReportProblemProvider } from '@/src/modules/portal/ui/portal-report-problem-context'
 import { OnboardingChecklistProvider } from '@/src/modules/portal/ui/onboarding-checklist-context'
-import {
-  PortalEntryLoadingProvider,
-  usePortalEntryLoading,
-} from '@/src/modules/portal/ui/portal-entry-loading-context'
+import { usePortalEntryLoading } from '@/src/modules/portal/ui/portal-entry-loading-context'
 import { PortalProfileMenu } from '@/src/modules/portal/ui/portal-profile-menu'
 import { renderNavItem } from '@/src/modules/portal/ui/portal-nav-items'
 import { PortalBottomBar } from '@/src/modules/portal/ui/portal-bottom-bar'
@@ -196,8 +193,6 @@ export function PortalShell({
     <PortalReportProblemProvider enabled={interactive}>
     <PortalInviteProvider enabled={user.role === 'client' && !viewingAs}>
     <PortalRouteLoadingProvider>
-    <Suspense fallback={null}>
-    <PortalEntryLoadingProvider>
     <div className="flex h-dvh flex-col overflow-clip bg-background text-foreground">
       <PortalOfflineBanner />
       <PushSubscriptionGuard />
@@ -359,8 +354,6 @@ export function PortalShell({
       </div>
     </div>
     </div>
-    </PortalEntryLoadingProvider>
-    </Suspense>
     </PortalRouteLoadingProvider>
     </PortalInviteProvider>
     </PortalReportProblemProvider>
