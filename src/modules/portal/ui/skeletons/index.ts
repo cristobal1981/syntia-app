@@ -1,4 +1,5 @@
 export {
+  ClientHomeContentSkeleton,
   ClientHomeDashboardSkeleton,
   ClientHomeLoading,
   ClientHomeQuickLinksSkeleton,

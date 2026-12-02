@@ -11,10 +11,7 @@ import {
 } from '@/src/modules/portal/ui/client-home-static'
 import { PushPromptBanner } from '@/src/modules/push/ui/push-prompt-banner'
 import { PortalDashboardReady } from '@/src/modules/portal/ui/portal-dashboard-ready'
-import {
-  ClientHomeDashboardSkeleton,
-  ClientHomeQuickLinksSkeleton,
-} from '@/src/modules/portal/ui/skeletons'
+import { ClientHomeContentSkeleton } from '@/src/modules/portal/ui/skeletons'
 
 type ClientHomeProps = {
   user: PortalUser
@@ -23,9 +20,9 @@ type ClientHomeProps = {
 }
 
 /**
- * Pinta ya el saludo y los accesos rápidos (un cliente los tiene todos; un
- * colaborador espera a sus permisos) y deja en streaming solo lo que depende de
- * los snapshots: el resumen y las novedades.
+ * Pinta ya el saludo (no depende de nada) y deja en streaming, en un solo bloque, el resumen de
+ * novedades y los accesos rápidos: aunque estos últimos no dependan de ningún dato, entrar junto
+ * al resumen mantiene el orden visual de arriba abajo en vez de aparecer sueltos antes que él.
  */
 export function ClientHome({ user, showPushPrompt = false }: ClientHomeProps) {
   return (
@@ -34,17 +31,9 @@ export function ClientHome({ user, showPushPrompt = false }: ClientHomeProps) {
 
       {showPushPrompt ? <PushPromptBanner userId={user.id} /> : null}
 
-      <Suspense fallback={<ClientHomeDashboardSkeleton />}>
+      <Suspense fallback={<ClientHomeContentSkeleton />}>
         <ClientHomeDashboardSection user={user} />
       </Suspense>
-
-      {user.role === 'worker' ? (
-        <Suspense fallback={<ClientHomeQuickLinksSkeleton />}>
-          <WorkerQuickLinks user={user} />
-        </Suspense>
-      ) : (
-        <ClientHomeQuickLinksSection links={QUICK_LINKS} />
-      )}
     </div>
   )
 }
@@ -65,16 +54,13 @@ async function ClientHomeDashboardSection({ user }: ClientHomeProps) {
         initialNotifications={homeData.notifications}
       />
       <PortalDashboardReady />
+      <ClientHomeQuickLinksSection
+        links={
+          allowedSections
+            ? QUICK_LINKS.filter((link) => allowedSections.has(link.href))
+            : QUICK_LINKS
+        }
+      />
     </>
-  )
-}
-
-async function WorkerQuickLinks({ user }: ClientHomeProps) {
-  const allowedSections = await getAllowedSectionsForWorker(user)
-
-  return (
-    <ClientHomeQuickLinksSection
-      links={QUICK_LINKS.filter((link) => allowedSections.has(link.href))}
-    />
   )
 }
