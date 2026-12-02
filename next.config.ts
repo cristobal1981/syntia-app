@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     ]
   },
   experimental: {
+    agentUpgrade: 'security',
     // Habilita forbidden() / unauthorized() y sus pantallas app/forbidden.tsx y app/unauthorized.tsx.
     authInterrupts: true,
     turbopackFileSystemCacheForBuild: true,
