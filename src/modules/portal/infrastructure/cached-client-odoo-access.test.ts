@@ -80,7 +80,9 @@ describe('snapshot de obligaciones para avisos', () => {
 
   it('sin hojas devuelve la lista vacía', async () => {
     buildObligacionTaskIndex.mockResolvedValue({ leaves: [], years: [] })
-    expect((await getFreshObligacionNotificationSnapshotSafe(7)).data.leaves).toEqual([])
+    // Partner distinto de los de arriba: con la ventana de reutilización de 5 s, reusar el 7
+    // devolvería la hoja de la prueba anterior en vez de la lista vacía mockeada aquí.
+    expect((await getFreshObligacionNotificationSnapshotSafe(72)).data.leaves).toEqual([])
   })
 
   it('fuera de una Server Action (el sondeo), comparte la lectura del índice con trámites en vez de reconstruirlo por duplicado', async () => {
@@ -98,6 +100,15 @@ describe('snapshot de obligaciones para avisos', () => {
     const porSondeo = getFreshObligacionNotificationSnapshotSafe(9)
     resolveGate({ leaves: [leaf] })
     await Promise.all([porTramites, porSondeo])
+
+    expect(buildObligacionTaskIndex).toHaveBeenCalledTimes(1)
+  })
+
+  it('dos llamadas SEGUIDAS (una tras otra, no a la vez) reutilizan la del cliente de los últimos 5 s en vez de reconstruir', async () => {
+    buildObligacionTaskIndex.mockResolvedValue({ leaves: [leaf] })
+
+    await getCachedObligacionTaskIndex(73)
+    await getCachedObligacionTaskIndex(73)
 
     expect(buildObligacionTaskIndex).toHaveBeenCalledTimes(1)
   })

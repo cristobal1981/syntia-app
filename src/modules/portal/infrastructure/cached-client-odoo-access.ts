@@ -96,6 +96,20 @@ export function forgetRecentTramitesLoad(partnerId: number): void {
 }
 
 /**
+ * Igual que `TRAMITES_RECENT_LOAD_REUSE_MS`, pero para el índice de obligaciones: se pide seguido
+ * (sin tiempo a que una lectura en marcha coalesque con la siguiente) desde dos sitios distintos —
+ * trámites, para excluir esas tareas de su lista, y `verifyRecordAccess`, que primero comprueba el
+ * acceso y luego, para un colaborador con permisos parciales, a qué sección pertenece la tarea.
+ * Sin esta ventana, la segunda llamada reconstruía el árbol (3 peticiones a project.task) de cero.
+ */
+const OBLIGACION_TASK_INDEX_RECENT_LOAD_REUSE_MS = 5_000
+
+/** Ver `forgetRecentTramitesLoad`: mismo motivo, para el índice de obligaciones. */
+export function forgetRecentObligacionTaskIndexLoad(partnerId: number): void {
+  recentLoads.delete(`obligacion-task-index:${partnerId}`)
+}
+
+/**
  * Cuándo se ejecutó por última vez, en este proceso, una carga REAL contra Odoo de cada snapshot
  * (`unstable_cache` no dice la edad de lo que devuelve). Sirve para que el primer sondeo tras
  * cargar una página reutilice lo que el render acaba de leer en vez de repetirlo. Si no consta
@@ -237,12 +251,16 @@ export async function getCachedClientProjectIds(
 }
 
 async function loadObligacionTaskIndex(partnerId: number): Promise<ObligacionTaskIndex> {
-  return singleFlight(`obligacion-task-index:${partnerId}`, async () => {
-    const projectIds = await getCachedClientProjectIds(partnerId)
-    const index = await buildObligacionTaskIndex(projectIds)
-    markSnapshotLoaded('obligaciones', partnerId)
-    return index
-  })
+  return singleFlight(
+    `obligacion-task-index:${partnerId}`,
+    async () => {
+      const projectIds = await getCachedClientProjectIds(partnerId)
+      const index = await buildObligacionTaskIndex(projectIds)
+      markSnapshotLoaded('obligaciones', partnerId)
+      return index
+    },
+    { reuseForMs: OBLIGACION_TASK_INDEX_RECENT_LOAD_REUSE_MS }
+  )
 }
 
 export async function getCachedObligacionTaskIndex(
@@ -415,6 +433,7 @@ function expireCacheTagsNow(tags: string[]): boolean {
  */
 export function expireClientPortalCaches(partnerId: number): boolean {
   forgetRecentTramitesLoad(partnerId)
+  forgetRecentObligacionTaskIndexLoad(partnerId)
   return expireCacheTagsNow([
     tramitesSnapshotCacheTag(partnerId),
     clientProjectIdsCacheTag(partnerId),

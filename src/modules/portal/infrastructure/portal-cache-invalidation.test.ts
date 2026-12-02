@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   revalidateTag,
   forgetRecentTramitesLoad,
+  forgetRecentObligacionTaskIndexLoad,
   getCachedTramitesSnapshotSafe,
   getCachedObligacionNotificationSnapshotSafe,
   getCachedPendingSignaturesSnapshotSafe,
 } = vi.hoisted(() => ({
   revalidateTag: vi.fn(),
   forgetRecentTramitesLoad: vi.fn(),
+  forgetRecentObligacionTaskIndexLoad: vi.fn(),
   getCachedTramitesSnapshotSafe: vi.fn(),
   getCachedObligacionNotificationSnapshotSafe: vi.fn(),
   getCachedPendingSignaturesSnapshotSafe: vi.fn(),
@@ -17,6 +19,7 @@ vi.mock('next/cache', () => ({ revalidateTag, unstable_cache: (fn: () => unknown
 vi.mock('@/src/modules/portal/infrastructure/cached-client-odoo-access', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/src/modules/portal/infrastructure/cached-client-odoo-access')>()),
   forgetRecentTramitesLoad,
+  forgetRecentObligacionTaskIndexLoad,
   getCachedTramitesSnapshotSafe,
   getCachedObligacionNotificationSnapshotSafe,
   getCachedPendingSignaturesSnapshotSafe,
@@ -105,6 +108,12 @@ describe('invalidatePortalCachesForEvent', () => {
 
     expect(forgetRecentTramitesLoad).toHaveBeenCalledWith(P)
     expect(order).toEqual(['forget', 'expire'])
+  })
+
+  it('también olvida la última carga reutilizable del índice de obligaciones del cliente del evento', () => {
+    invalidatePortalCachesForEvent({ kind: 'status', scope: 'obligacion', partnerId: P })
+
+    expect(forgetRecentObligacionTaskIndexLoad).toHaveBeenCalledWith(P)
   })
 
   it('sin etiquetas no llama a nada', () => {
