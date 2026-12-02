@@ -2,14 +2,13 @@ import { after, NextResponse } from 'next/server'
 
 import { timingSafeEqualStrings } from '@/lib/security/timing-safe-equal'
 import { getObligacionesParentPrefix } from '@/src/modules/obligaciones/infrastructure/obligaciones-env'
-import {
-  parsePortalEventPayload,
-  resolveStatusChange,
-} from '@/src/modules/push/domain/portal-event'
+import { parsePortalEventPayload } from '@/src/modules/push/domain/portal-event'
 import { runPushAfterEventInProduction } from '@/src/modules/push/application/dispatch-push-after-event'
-import { insertPortalEventAndInvalidate } from '@/src/modules/push/application/insert-portal-event'
+import {
+  insertPortalEventAndInvalidate,
+  resolveAndInsertStatusEvent,
+} from '@/src/modules/push/application/insert-portal-event'
 import { isPushFromWebhookEnabled } from '@/src/modules/push/domain/push-from-webhook'
-import { getLastStatusLabel } from '@/src/modules/push/infrastructure/portal-events.supabase'
 
 // Margen para el envío de push que se programa tras guardar el evento (`after()`).
 export const maxDuration = 60
@@ -67,29 +66,25 @@ export async function POST(request: Request) {
   }
 
   try {
-    const event =
+    const result =
       parsed.event.kind === 'status'
-        ? resolveStatusChange(
-            parsed.event,
-            await getLastStatusLabel(parsed.event.scope, parsed.event.recordId)
-          )
-        : parsed.event
+        ? await resolveAndInsertStatusEvent(parsed.event)
+        : { status: await insertPortalEventAndInvalidate(parsed.event), event: parsed.event }
     // Mismo estado visible que el último que ya conocíamos: no hay cambio que avisar.
-    if (!event) return NextResponse.json({ ok: true, status: 'ignored' })
+    if (result.status === 'ignored') return NextResponse.json({ ok: true, status: 'ignored' })
 
-    const status = await insertPortalEventAndInvalidate(event)
     // Evento nuevo: el push no espera al pulso de pg_cron (hasta un minuto), sale a los segundos.
     // Un duplicado no programa nada: su envío ya está programado o hecho.
     if (
-      status === 'created' &&
+      result.status === 'created' &&
       isPushFromWebhookEnabled({
         PUSH_FROM_WEBHOOK: process.env.PUSH_FROM_WEBHOOK,
         PUSH_SOURCE: process.env.PUSH_SOURCE,
       })
     ) {
-      after(() => runPushAfterEventInProduction(event))
+      after(() => runPushAfterEventInProduction(result.event))
     }
-    return NextResponse.json({ ok: true, status })
+    return NextResponse.json({ ok: true, status: result.status })
   } catch (error) {
     console.error('[odoo events] guardar falló', { eventId: parsed.event.eventId, error })
     return NextResponse.json({ ok: false, error: 'failed' }, { status: 500 })

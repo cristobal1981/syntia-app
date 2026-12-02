@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   // LAN dev: permite HMR y assets desde IPs 192.168.x.y (otros PCs en red local)
   allowedDevOrigins: ['192.168.*.*'],
   cacheComponents: true,
+  // Mantiene el prefetch completo de siempre en los <Link prefetch> existentes.
+  // Pasar a true exige auditar antes esos prefetch (ver guía de adopción de Next).
+  partialPrefetching: false,
   async headers() {
     return [
       {
@@ -20,6 +23,7 @@ const nextConfig: NextConfig = {
     ]
   },
   experimental: {
+    agentUpgrade: 'security',
     // Habilita forbidden() / unauthorized() y sus pantallas app/forbidden.tsx y app/unauthorized.tsx.
     authInterrupts: true,
     turbopackFileSystemCacheForBuild: true,

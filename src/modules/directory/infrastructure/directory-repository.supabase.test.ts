@@ -216,7 +216,7 @@ function makeTrackingAdminClient(tables: Record<string, unknown[]>) {
       const rows = tables[table] ?? []
       const resolved = Promise.resolve({ data: rows, error: null })
       const chain: Record<string, unknown> = {}
-      chain.select = (...args: unknown[]) => chain
+      chain.select = () => chain
       chain.in = (...args: unknown[]) => {
         calls.push({ table, method: 'in', args })
         return chain

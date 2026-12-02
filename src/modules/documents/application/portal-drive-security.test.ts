@@ -418,6 +418,22 @@ describe.each([
       expect(upload).toMatchObject({ ok: true })
       expect(fake.leaks()).toEqual([])
     })
+
+    it('lista una carpeta con más archivos que una sola página de Drive', async () => {
+      fake.forcePageSize = 2
+      for (let i = 0; i < 5; i += 1) {
+        const f = fileNode(`MUCHOS_${String(i).padStart(6, '0')}`, `archivo${i}.pdf`, [SUB])
+        fake.nodes.set(f.id, f)
+      }
+
+      const result = await actions.listDriveFolderAction({ folderId: SUB })
+      expect(result).toMatchObject({ ok: true })
+      if (result.ok) {
+        expect(result.listing.items.map((item) => item.name).sort()).toEqual(
+          ['factura.pdf', 'archivo0.pdf', 'archivo1.pdf', 'archivo2.pdf', 'archivo3.pdf', 'archivo4.pdf'].sort()
+        )
+      }
+    })
   })
 
   describe('el cliente intenta salirse de su Pública con ids manipulados', () => {

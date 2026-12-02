@@ -31,5 +31,5 @@ export async function finalizeRecoverySessionAction(): Promise<FinalizeRecoveryR
   }
 
   await establishPortalSession(portalUser)
-  redirect('/dashboard')
+  redirect('/dashboard?entering=1')
 }

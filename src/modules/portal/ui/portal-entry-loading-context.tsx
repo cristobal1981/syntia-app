@@ -32,11 +32,27 @@ type PortalEntryLoadingContextValue = {
 const PortalEntryLoadingContext =
   createContext<PortalEntryLoadingContextValue | null>(null)
 
+/**
+ * Si hay que mostrar ya el overlay de entrada desde el primer render, incluso en el servidor: el
+ * dashboard lee `cookies()`, así que el límite de Suspense que envuelve este proveedor se
+ * renderiza en el servidor con los parámetros reales de la URL (ver la guía de `useSearchParams`
+ * con Cache Components). Antes esto solo se sabía en un efecto tras hidratar, y entre medias se
+ * veía un instante el esqueleto normal de la página por debajo del overlay.
+ */
+export function shouldShowEntryOverlayInitially(
+  pathname: string,
+  searchParams: Pick<URLSearchParams, 'get'>
+): boolean {
+  return pathname === '/dashboard' && searchParams.get('entering') === '1'
+}
+
 export function PortalEntryLoadingProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const router = useRouter()
-  const [entryLoading, setEntryLoading] = useState(false)
+  const [entryLoading, setEntryLoading] = useState(() =>
+    shouldShowEntryOverlayInitially(pathname, searchParams)
+  )
   const [entryReady, setEntryReady] = useState(false)
   const [entryInitialized, setEntryInitialized] = useState(false)
 

@@ -12,6 +12,14 @@ type ChatterReadStateRow = {
   updated_at: string
 }
 
+/**
+ * Tope defensivo: la tabla acumula una fila por registro visto alguna vez (no se purga), así que
+ * sin límite esta lectura —en cada sondeo y carga del chat— crecería sin fin con los años. 200 es
+ * el máximo de trámites por cliente (`TRAMITES_FETCH_LIMIT`); 2000 deja margen de sobra para
+ * obligaciones y firmas sin afectar a ninguna cuenta real hoy.
+ */
+const CHATTER_READ_STATE_FETCH_LIMIT = 2000
+
 export async function fetchChatterReadStateForUser(
   userId: string
 ): Promise<Map<string, number>> {
@@ -20,6 +28,8 @@ export async function fetchChatterReadStateForUser(
     .from('chatter_read_state')
     .select('record_kind, record_id, last_seen_message_id')
     .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(CHATTER_READ_STATE_FETCH_LIMIT)
 
   if (error) {
     throw new Error(error.message)

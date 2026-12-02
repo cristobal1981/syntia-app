@@ -22,15 +22,18 @@ import { ClientHome } from '@/src/modules/portal/ui/client-home'
 import {
   ClientHomeGreeting,
   ClientHomeQuickLinksSection,
+  QUICK_LINKS,
 } from '@/src/modules/portal/ui/client-home-static'
+import { ClientHomeDashboard } from '@/src/modules/portal/ui/client-home-dashboard'
+import { getClientHomeData } from '@/src/modules/portal/application/get-client-home-data'
+import { getAllowedSectionsForWorker } from '@/src/modules/colaboradores/application/get-allowed-sections-for-worker'
 import { TramitesPage } from '@/src/modules/tramites/ui/tramites-page'
 import { ObligacionesPage } from '@/src/modules/obligaciones/ui/obligaciones-page'
 import { ObligacionesPageHeader } from '@/src/modules/obligaciones/ui/obligaciones-page-header'
 import { TramitesPageHeader } from '@/src/modules/tramites/ui/tramites-page-header'
 import {
-  ClientHomeDashboardSkeleton,
+  ClientHomeContentSkeleton,
   ClientHomeLoading,
-  ClientHomeQuickLinksSkeleton,
   ObligacionesBodySkeleton,
   ObligacionesSkeleton,
   TramitesBodySkeleton,
@@ -57,15 +60,19 @@ describe('el inicio pinta primero y deja los datos en streaming', () => {
     expect(ClientHome({ user })).not.toBeInstanceOf(Promise)
   })
 
-  it('un cliente tiene el saludo y los accesos rápidos reales, sin Suspense; solo el resumen está en streaming', () => {
+  it('el saludo va sin Suspense; el resumen y los accesos rápidos van juntos en el mismo Suspense, en ese orden', () => {
     const tree = ClientHome({ user }) as ReactElement
-    expect(childrenOf(tree).map((child) => child.type)).toEqual([
-      ClientHomeGreeting,
-      Suspense,
-      ClientHomeQuickLinksSection,
-    ])
+    expect(childrenOf(tree).map((child) => child.type)).toEqual([ClientHomeGreeting, Suspense])
     expect(suspenseFallbacks(tree).map((fallback) => fallback.type)).toEqual([
-      ClientHomeDashboardSkeleton,
+      ClientHomeContentSkeleton,
+    ])
+  })
+
+  it('un colaborador también va en un único Suspense (mismo esqueleto combinado)', () => {
+    const tree = ClientHome({ user: worker }) as ReactElement
+    expect(childrenOf(tree).map((child) => child.type)).toEqual([ClientHomeGreeting, Suspense])
+    expect(suspenseFallbacks(tree).map((fallback) => fallback.type)).toEqual([
+      ClientHomeContentSkeleton,
     ])
   })
 
@@ -75,37 +82,59 @@ describe('el inicio pinta primero y deja los datos en streaming', () => {
     expect(greeting.props).toEqual({ name: 'Guillermo', companyName: 'Acme' })
   })
 
-  it('un colaborador espera a sus permisos: sus accesos rápidos van en un Suspense con esqueleto', () => {
-    const tree = ClientHome({ user: worker }) as ReactElement
-    expect(childrenOf(tree).map((child) => child.type)).toEqual([
-      ClientHomeGreeting,
-      Suspense,
-      Suspense,
-    ])
-    expect(suspenseFallbacks(tree).map((fallback) => fallback.type)).toEqual([
-      ClientHomeDashboardSkeleton,
-      ClientHomeQuickLinksSkeleton,
-    ])
-  })
+  it('un cliente: dentro del Suspense, los accesos rápidos salen después del resumen, con todos los enlaces', async () => {
+    vi.mocked(getClientHomeData).mockResolvedValue({
+      snapshot: null,
+      snapshotError: null,
+      notifications: null,
+    })
+    const tree = ClientHome({ user }) as ReactElement
+    const suspense = childrenOf(tree).find((child) => child.type === Suspense)!
+    const section = (suspense.props as { children: ReactElement }).children
+    const resolved = (await (section.type as (props: unknown) => Promise<ReactElement>)(
+      section.props
+    )) as ReactElement
+    const parts = childrenOf(resolved)
 
-  it('la pantalla de carga de un cliente pinta lo mismo que la página, solo con el resumen en esqueleto (sin saltos)', () => {
-    const loading = ClientHomeLoading({ user }) as ReactElement
-    const wrapper = childrenOf(loading).find((child) => child.type === 'div')!
-    expect(childrenOf(wrapper).map((child) => child.type)).toEqual([
-      ClientHomeGreeting,
-      ClientHomeDashboardSkeleton,
+    expect(parts.map((part) => part.type)).toEqual([
+      ClientHomeDashboard,
+      expect.anything(),
       ClientHomeQuickLinksSection,
     ])
+    expect((parts.at(-1)!.props as { links: typeof QUICK_LINKS }).links).toEqual(QUICK_LINKS)
+    expect(getAllowedSectionsForWorker).not.toHaveBeenCalled()
   })
 
-  it('la pantalla de carga de un colaborador no inventa accesos: esqueleto en su lugar', () => {
-    const loading = ClientHomeLoading({ user: worker }) as ReactElement
-    const wrapper = childrenOf(loading).find((child) => child.type === 'div')!
-    expect(childrenOf(wrapper).map((child) => child.type)).toEqual([
-      ClientHomeGreeting,
-      ClientHomeDashboardSkeleton,
-      ClientHomeQuickLinksSkeleton,
-    ])
+  it('un colaborador: los accesos rápidos salen filtrados a sus permisos, sin pedirlos dos veces', async () => {
+    vi.mocked(getClientHomeData).mockResolvedValue({
+      snapshot: null,
+      snapshotError: null,
+      notifications: null,
+    })
+    vi.mocked(getAllowedSectionsForWorker).mockResolvedValue(new Set(['/tramites']))
+    const tree = ClientHome({ user: worker }) as ReactElement
+    const suspense = childrenOf(tree).find((child) => child.type === Suspense)!
+    const section = (suspense.props as { children: ReactElement }).children
+    const resolved = (await (section.type as (props: unknown) => Promise<ReactElement>)(
+      section.props
+    )) as ReactElement
+    const links = childrenOf(resolved).find((part) => part.type === ClientHomeQuickLinksSection)!
+
+    expect((links.props as { links: typeof QUICK_LINKS }).links).toEqual(
+      QUICK_LINKS.filter((link) => link.href === '/tramites')
+    )
+    expect(getAllowedSectionsForWorker).toHaveBeenCalledTimes(1)
+  })
+
+  it('la pantalla de carga pinta el saludo real y el mismo bloque en esqueleto que el Suspense de la página, para cliente y colaborador', () => {
+    for (const current of [user, worker]) {
+      const loading = ClientHomeLoading({ user: current }) as ReactElement
+      const wrapper = childrenOf(loading).find((child) => child.type === 'div')!
+      expect(childrenOf(wrapper).map((child) => child.type)).toEqual([
+        ClientHomeGreeting,
+        ClientHomeContentSkeleton,
+      ])
+    }
   })
 })
 

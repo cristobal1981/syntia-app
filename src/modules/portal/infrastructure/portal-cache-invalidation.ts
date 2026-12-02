@@ -2,6 +2,7 @@ import { revalidateTag } from 'next/cache'
 
 import {
   chatterUnreadBatchCacheTag,
+  forgetRecentObligacionTaskIndexLoad,
   forgetRecentTramitesLoad,
   getCachedObligacionNotificationSnapshotSafe,
   getCachedPendingSignaturesSnapshotSafe,
@@ -58,6 +59,7 @@ export function portalCacheTagsForEvent(event: CacheEvent): string[] {
 export function invalidatePortalCachesForEvent(event: CacheEvent): void {
   try {
     forgetRecentTramitesLoad(event.partnerId)
+    forgetRecentObligacionTaskIndexLoad(event.partnerId)
     for (const tag of portalCacheTagsForEvent(event)) {
       revalidateTag(tag, { expire: 0 })
     }

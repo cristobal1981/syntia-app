@@ -40,6 +40,9 @@ export type PortalRecordWatchStateUpsert = {
   lastAssigneeKey?: string
 }
 
+/** Ver `CHATTER_READ_STATE_FETCH_LIMIT` en `chatter-read-state.supabase.ts`: mismo motivo y tope. */
+const WATCH_STATE_FETCH_LIMIT = 2000
+
 export async function fetchWatchStateForUser(
   userId: string
 ): Promise<PortalRecordWatchStateMap> {
@@ -50,6 +53,8 @@ export async function fetchWatchStateForUser(
       'record_scope, record_id, last_state, last_is_closed, last_attachment_count, firma_due_soon_notified, initialized, last_assignee_key'
     )
     .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(WATCH_STATE_FETCH_LIMIT)
 
   if (error) {
     throw new Error(error.message)

@@ -25,7 +25,7 @@ describe('createDriveListingCache', () => {
   it('guardar de nuevo la misma clave sustituye el listado', () => {
     const cache = createDriveListingCache()
     cache.set('a', listing('a'))
-    const newer = { ...listing('a'), nextPageToken: 'x' }
+    const newer = { ...listing('a') }
     cache.set('a', newer)
 
     expect(cache.get('a')).toBe(newer)
