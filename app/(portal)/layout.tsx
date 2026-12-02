@@ -6,15 +6,25 @@ import { getNavForUser } from '@/src/modules/automatizaciones/application/get-na
 import { getWorkerWriteSections } from '@/src/modules/colaboradores/application/get-worker-write-sections'
 import { PortalShell } from '@/src/modules/portal/ui/portal-shell'
 import { PortalPageSkeletonBody } from '@/src/modules/portal/ui/skeletons'
+import { PortalEntryLoadingProvider } from '@/src/modules/portal/ui/portal-entry-loading-context'
 
 /**
  * Con Cache Components la sesión (cookies) es dato de request: el layout solo
  * puede pintar un marco estático y la sesión se resuelve dentro de Suspense.
+ *
+ * `PortalEntryLoadingProvider` envuelve ese Suspense (no vive dentro de `PortalShell`, más abajo):
+ * si no, el overlay de «entrando al portal» no podía existir mientras la sesión se resuelve, y se
+ * veía un instante el esqueleto genérico (`PortalPageSkeletonBody`) por debajo, aunque `entering=1`
+ * ya estuviera resuelto desde el primer render.
  */
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<PortalPageSkeletonBody />}>
-      <PortalSessionShell>{children}</PortalSessionShell>
+    <Suspense fallback={null}>
+      <PortalEntryLoadingProvider>
+        <Suspense fallback={<PortalPageSkeletonBody />}>
+          <PortalSessionShell>{children}</PortalSessionShell>
+        </Suspense>
+      </PortalEntryLoadingProvider>
     </Suspense>
   )
 }
