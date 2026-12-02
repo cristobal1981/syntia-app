@@ -10,8 +10,10 @@ import {
   getMaxPortalEventSeq,
   getMaxPortalEventSeqForPartner,
   insertPortalEvent,
+  insertStatusPortalEventResolvedViaRpc,
   listMaturePortalEvents,
   listPortalEventKindsAfter,
+  resetInsertPortalEventResolvedRpcFailure,
 } from '@/src/modules/push/infrastructure/portal-events.supabase'
 import type { PortalEventInput } from '@/src/modules/push/domain/portal-event'
 
@@ -46,7 +48,10 @@ function use(c: ReturnType<typeof chain>) {
   return from
 }
 
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  resetInsertPortalEventResolvedRpcFailure()
+})
 
 describe('insertPortalEvent', () => {
   it('inserta ignorando duplicados por event_id y traduce a columnas', async () => {
@@ -261,5 +266,87 @@ describe('listPortalEventKindsAfter', () => {
 
     use(chain({ error: { message: 'boom' } }))
     await expect(listPortalEventKindsAfter(1, 0)).rejects.toThrow('boom')
+  })
+})
+
+describe('insertStatusPortalEventResolvedViaRpc', () => {
+  const statusEvent: PortalEventInput = { ...event, kind: 'status', stateLabel: 'Hecho' }
+
+  function useRpc(result: { data?: unknown; error?: { code?: string; message: string } | null }) {
+    const rpc = vi.fn(() => Promise.resolve({ data: result.data ?? null, error: result.error ?? null }))
+    createSupabaseAdminClient.mockReturnValue({ rpc })
+    return rpc
+  }
+
+  it('llama a la función con los campos del evento y traduce la fila', async () => {
+    const rpc = useRpc({ data: [{ status: 'created', previous_state_label: 'En curso' }] })
+
+    const result = await insertStatusPortalEventResolvedViaRpc(statusEvent)
+
+    expect(rpc).toHaveBeenCalledWith('insert_portal_event_resolved', {
+      p_event_id: 'msg:1',
+      p_partner_id: 5,
+      p_kind: 'status',
+      p_scope: 'tramite',
+      p_record_id: 9,
+      p_record_name: 'IRPF',
+      p_state_label: 'Hecho',
+      p_previous_state_label: null,
+      p_message_id: 1,
+      p_excerpt: 'Hola',
+      p_by_client: false,
+      p_occurred_at: '2026-10-22T10:00:00.000Z',
+    })
+    expect(result).toEqual({ status: 'created', previousStateLabel: 'En curso' })
+  })
+
+  it('devuelve "duplicate" o "ignored" tal cual', async () => {
+    useRpc({ data: [{ status: 'duplicate', previous_state_label: 'En curso' }] })
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent)).toEqual({
+      status: 'duplicate',
+      previousStateLabel: 'En curso',
+    })
+
+    useRpc({ data: [{ status: 'ignored', previous_state_label: null }] })
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent)).toEqual({
+      status: 'ignored',
+      previousStateLabel: null,
+    })
+  })
+
+  it('si la función no existe, usa el camino anterior sin ruido y no reintenta durante 60 s', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rpc = useRpc({ error: { code: 'PGRST202', message: 'no existe' } })
+
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 1_000)).toBeNull()
+    expect(console.error).not.toHaveBeenCalled()
+
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 1_000 + 59_000)).toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(1)
+
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 1_000 + 61_000)).toBeNull()
+    expect(rpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('cualquier otro error de la función se registra y devuelve null (camino anterior)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useRpc({ error: { code: '42501', message: 'permission denied' } })
+
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 2_000)).toBeNull()
+    expect(console.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('si la llamada revienta, devuelve null en vez de perder el evento', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rpc = vi.fn(() => Promise.reject(new Error('red caída')))
+    createSupabaseAdminClient.mockReturnValue({ rpc })
+
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 3_000)).toBeNull()
+    expect(console.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('una fila sin "status" reconocido también cae al camino anterior', async () => {
+    useRpc({ data: [{ status: 'algo-raro', previous_state_label: null }] })
+    expect(await insertStatusPortalEventResolvedViaRpc(statusEvent, 4_000)).toBeNull()
   })
 })

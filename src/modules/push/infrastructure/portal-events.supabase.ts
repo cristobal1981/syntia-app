@@ -1,3 +1,4 @@
+import { isMissingRpcError } from '@/src/modules/directory/infrastructure/is-missing-rpc-error'
 import { createSupabaseAdminClient } from '@/src/modules/directory/infrastructure/supabase-admin'
 import type {
   PortalEventInput,
@@ -92,6 +93,68 @@ export async function getLastStatusLabel(
 
   if (error) throw new Error(error.message)
   return (data?.[0] as { state_label: string | null } | undefined)?.state_label ?? null
+}
+
+export type ResolvedStatusEventInsert = {
+  status: 'created' | 'duplicate' | 'ignored'
+  previousStateLabel: string | null
+}
+
+/** Tras un fallo no se reintenta la función hasta pasado este tiempo (se usa el camino anterior). */
+const RESOLVE_RPC_RETRY_AFTER_FAILURE_MS = 60_000
+let resolveRpcUnavailableUntil = 0
+
+/** Solo para pruebas: olvida el último fallo de la función SQL. */
+export function resetInsertPortalEventResolvedRpcFailure(): void {
+  resolveRpcUnavailableUntil = 0
+}
+
+/**
+ * Lee el último estado visible e inserta el evento en una sola llamada (función SQL
+ * `insert_portal_event_resolved`), en vez de las dos consultas de `getLastStatusLabel` +
+ * `insertPortalEvent`. Solo para eventos de cambio de estado. Devuelve `null` si hay que usar el
+ * camino anterior: la función aún no existe o falla. Un fallo nunca pierde el evento: el camino
+ * anterior hace lo mismo con una consulta más.
+ */
+export async function insertStatusPortalEventResolvedViaRpc(
+  event: PortalEventInput,
+  now: number = Date.now()
+): Promise<ResolvedStatusEventInsert | null> {
+  if (resolveRpcUnavailableUntil > now) return null
+
+  try {
+    const supabase = createSupabaseAdminClient()
+    const { data, error } = await supabase.rpc('insert_portal_event_resolved', {
+      p_event_id: event.eventId,
+      p_partner_id: event.partnerId,
+      p_kind: event.kind,
+      p_scope: event.scope,
+      p_record_id: event.recordId,
+      p_record_name: event.recordName,
+      p_state_label: event.stateLabel,
+      p_previous_state_label: event.previousStateLabel,
+      p_message_id: event.messageId,
+      p_excerpt: event.excerpt,
+      p_by_client: event.byClient,
+      p_occurred_at: event.occurredAt,
+    })
+    if (error) {
+      if (!isMissingRpcError(error)) {
+        console.error('[portal] insert_portal_event_resolved falló', error.message)
+      }
+      resolveRpcUnavailableUntil = now + RESOLVE_RPC_RETRY_AFTER_FAILURE_MS
+      return null
+    }
+    const row = (data as { status: string; previous_state_label: string | null }[] | null)?.[0]
+    if (!row || (row.status !== 'created' && row.status !== 'duplicate' && row.status !== 'ignored')) {
+      return null
+    }
+    return { status: row.status, previousStateLabel: row.previous_state_label }
+  } catch (error) {
+    console.error('[portal] insert_portal_event_resolved falló', error)
+    resolveRpcUnavailableUntil = now + RESOLVE_RPC_RETRY_AFTER_FAILURE_MS
+    return null
+  }
 }
 
 /** Último `seq` guardado (0 si no hay eventos). */

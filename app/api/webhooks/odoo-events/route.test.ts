@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { after, runPushAfterEventInProduction, insertPortalEvent, getLastStatusLabel, invalidatePortalCachesForEvent } = vi.hoisted(() => ({
+const {
+  after,
+  runPushAfterEventInProduction,
+  insertPortalEvent,
+  getLastStatusLabel,
+  insertStatusPortalEventResolvedViaRpc,
+  invalidatePortalCachesForEvent,
+} = vi.hoisted(() => ({
   after: vi.fn(),
   runPushAfterEventInProduction: vi.fn(),
   insertPortalEvent: vi.fn(),
   getLastStatusLabel: vi.fn(),
+  insertStatusPortalEventResolvedViaRpc: vi.fn(),
   invalidatePortalCachesForEvent: vi.fn(),
 }))
 vi.mock('next/server', async (importOriginal) => ({
@@ -20,6 +28,7 @@ vi.mock('@/src/modules/portal/infrastructure/portal-cache-invalidation', () => (
 vi.mock('@/src/modules/push/infrastructure/portal-events.supabase', () => ({
   insertPortalEvent,
   getLastStatusLabel,
+  insertStatusPortalEventResolvedViaRpc,
 }))
 
 import { POST } from '@/app/api/webhooks/odoo-events/route'
@@ -52,6 +61,8 @@ beforeEach(() => {
   process.env.ODOO_EVENTS_SECRET = 'test-secret'
   insertPortalEvent.mockResolvedValue('created')
   getLastStatusLabel.mockResolvedValue(null)
+  // Por defecto, RPC no disponible: los tests de "cambios de estado" ejercitan el camino anterior.
+  insertStatusPortalEventResolvedViaRpc.mockResolvedValue(null)
 })
 
 afterEach(() => {
@@ -129,6 +140,47 @@ describe('POST /api/webhooks/odoo-events', () => {
       getLastStatusLabel.mockRejectedValue(new Error('bd'))
       expect((await POST(req(status))).status).toBe(500)
       expect(insertPortalEvent).not.toHaveBeenCalled()
+    })
+
+    describe('con la función SQL insert_portal_event_resolved (una sola llamada)', () => {
+      it('guarda con una sola llamada y no consulta ni inserta por el camino anterior', async () => {
+        insertStatusPortalEventResolvedViaRpc.mockResolvedValue({
+          status: 'created',
+          previousStateLabel: 'En curso',
+        })
+        const response = await POST(req(status))
+
+        expect(await response.json()).toEqual({ ok: true, status: 'created' })
+        expect(getLastStatusLabel).not.toHaveBeenCalled()
+        expect(insertPortalEvent).not.toHaveBeenCalled()
+      })
+
+      it('si la función dice "ignored", responde ignored sin tocar el camino anterior', async () => {
+        insertStatusPortalEventResolvedViaRpc.mockResolvedValue({
+          status: 'ignored',
+          previousStateLabel: null,
+        })
+        const response = await POST(req(status))
+
+        expect(await response.json()).toEqual({ ok: true, status: 'ignored' })
+        expect(getLastStatusLabel).not.toHaveBeenCalled()
+        expect(insertPortalEvent).not.toHaveBeenCalled()
+      })
+
+      it('un duplicado por RPC no programa envío de push', async () => {
+        process.env.PUSH_FROM_WEBHOOK = '1'
+        process.env.PUSH_SOURCE = 'events'
+        insertStatusPortalEventResolvedViaRpc.mockResolvedValue({
+          status: 'duplicate',
+          previousStateLabel: 'En curso',
+        })
+
+        await POST(req(status))
+
+        expect(after).not.toHaveBeenCalled()
+        delete process.env.PUSH_FROM_WEBHOOK
+        delete process.env.PUSH_SOURCE
+      })
     })
   })
 
