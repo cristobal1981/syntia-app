@@ -43,6 +43,8 @@ function chainFor(
   chain.select = () => chain
   chain.eq = vi.fn(() => chain)
   chain.in = vi.fn(() => chain)
+  chain.order = vi.fn(() => chain)
+  chain.limit = vi.fn(() => chain)
   chain.maybeSingle = vi.fn(() => resolvedSelect)
   chain.upsert = vi.fn(() => resolvedUpsert)
   chain.then = (resolve: (v: QueryResult) => void, reject: (e: unknown) => void) =>
@@ -76,6 +78,16 @@ describe('fetchChatterReadStateForUser', () => {
     expect(chain.eq).toHaveBeenCalledWith('user_id', 'u1')
     expect(map.get('task:42')).toBe(100)
     expect(map.get('ticket:7')).toBe(5)
+  })
+
+  it('acota la lectura: pide las más recientes primero y con un tope', async () => {
+    const chain = chainFor({ data: [], error: null })
+    createSupabaseAdminClient.mockReturnValue({ from: () => chain })
+
+    await fetchChatterReadStateForUser('u1')
+
+    expect(chain.order).toHaveBeenCalledWith('updated_at', { ascending: false })
+    expect(chain.limit).toHaveBeenCalledWith(2000)
   })
 
   it('returns an empty map (not an error) when the user has no read-state rows', async () => {

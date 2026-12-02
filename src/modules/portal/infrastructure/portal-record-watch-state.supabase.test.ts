@@ -29,6 +29,8 @@ function chainFor(result: QueryResult) {
   const chain: Record<string, unknown> = {}
   chain.select = () => chain
   chain.eq = vi.fn(() => chain)
+  chain.order = vi.fn(() => chain)
+  chain.limit = vi.fn(() => chain)
   chain.upsert = vi.fn(() => resolved)
   chain.then = (resolve: (v: QueryResult) => void, reject: (e: unknown) => void) =>
     resolved.then(resolve, reject)
@@ -70,6 +72,16 @@ describe('fetchWatchStateForUser', () => {
       firmaDueSoonNotified: false,
       initialized: true,
     })
+  })
+
+  it('acota la lectura: pide las más recientes primero y con un tope', async () => {
+    const chain = chainFor({ data: [], error: null })
+    createSupabaseAdminClient.mockReturnValue({ from: () => chain })
+
+    await fetchWatchStateForUser('u1')
+
+    expect(chain.order).toHaveBeenCalledWith('updated_at', { ascending: false })
+    expect(chain.limit).toHaveBeenCalledWith(2000)
   })
 
   it('converts a null last_state to undefined rather than leaking the DB null', async () => {
