@@ -29,7 +29,6 @@ export type DriveFolderListing = {
   items: DriveItem[]
   breadcrumbs: DriveBreadcrumb[]
   currentFolderId: string
-  nextPageToken?: string
 }
 
 export type DriveDocumentErrorCode =

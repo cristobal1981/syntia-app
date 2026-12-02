@@ -46,26 +46,35 @@ function driveFetch(path: string, init?: RequestInit, timeoutMs?: number): Promi
 
 export async function listDriveFolder(
   parentId: string,
-  rootId: string,
-  pageToken?: string
+  rootId: string
 ): Promise<DriveFolderListing> {
   await assertDriveItemWithinClientTree(parentId, rootId)
 
   const query = encodeURIComponent(
     `'${parentId}' in parents and trashed=false`
   )
-  const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
-  const response = await driveFetch(
-    `/files?q=${query}&fields=${encodeURIComponent(LIST_FIELDS)}&pageSize=100&orderBy=folder,name_natural&${DRIVE_SHARED_QUERY_FLAGS}${page}`
-  )
 
-  if (!response.ok) {
-    throw await driveErrorFromResponse(response)
-  }
+  // Se recorren todas las páginas: con solo la primera, una carpeta con más
+  // de 100 archivos se veía incompleta y sin aviso (la UI no leía `nextPageToken`).
+  const files: NonNullable<DriveListResponse['files']> = []
+  let pageToken: string | undefined
+  do {
+    const page = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''
+    const response = await driveFetch(
+      `/files?q=${query}&fields=${encodeURIComponent(LIST_FIELDS)}&pageSize=1000&orderBy=folder,name_natural&${DRIVE_SHARED_QUERY_FLAGS}${page}`
+    )
 
-  const payload = (await readDriveJson(response)) as DriveListResponse
-  rememberListedDriveItems(rootId, payload.files ?? [])
-  const items: DriveItem[] = (payload.files ?? [])
+    if (!response.ok) {
+      throw await driveErrorFromResponse(response)
+    }
+
+    const payload = (await readDriveJson(response)) as DriveListResponse
+    rememberListedDriveItems(rootId, payload.files ?? [])
+    files.push(...(payload.files ?? []))
+    pageToken = payload.nextPageToken
+  } while (pageToken)
+
+  const items: DriveItem[] = files
     .filter((file): file is NonNullable<typeof file> & { id: string; name: string; mimeType: string } =>
       Boolean(file.id && file.name && file.mimeType)
     )
@@ -87,7 +96,6 @@ export async function listDriveFolder(
     items: sortDriveItems(items),
     breadcrumbs,
     currentFolderId: parentId,
-    nextPageToken: payload.nextPageToken,
   }
 }
 
