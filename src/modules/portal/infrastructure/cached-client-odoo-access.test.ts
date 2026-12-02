@@ -40,6 +40,7 @@ vi.mock('@/src/modules/portal/infrastructure/odoo-json-client', async (importOri
 
 import {
   getCachedObligacionNotificationSnapshot,
+  getCachedObligacionTaskIndex,
   getCachedObligacionTree,
   obligacionTreeCacheTag,
   getFreshObligacionNotificationSnapshotSafe,
@@ -80,6 +81,25 @@ describe('snapshot de obligaciones para avisos', () => {
   it('sin hojas devuelve la lista vacía', async () => {
     buildObligacionTaskIndex.mockResolvedValue({ leaves: [], years: [] })
     expect((await getFreshObligacionNotificationSnapshotSafe(7)).data.leaves).toEqual([])
+  })
+
+  it('fuera de una Server Action (el sondeo), comparte la lectura del índice con trámites en vez de reconstruirlo por duplicado', async () => {
+    updateTag.mockImplementation(() => {
+      throw new Error('updateTag can only be called from within a Server Action')
+    })
+    let resolveGate!: (value: { leaves: unknown[] }) => void
+    const gate = new Promise<{ leaves: unknown[] }>((resolve) => {
+      resolveGate = resolve
+    })
+    buildObligacionTaskIndex.mockReset()
+    buildObligacionTaskIndex.mockReturnValue(gate)
+
+    const porTramites = getCachedObligacionTaskIndex(9)
+    const porSondeo = getFreshObligacionNotificationSnapshotSafe(9)
+    resolveGate({ leaves: [leaf] })
+    await Promise.all([porTramites, porSondeo])
+
+    expect(buildObligacionTaskIndex).toHaveBeenCalledTimes(1)
   })
 })
 

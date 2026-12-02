@@ -497,15 +497,17 @@ export async function getFreshTramitesSnapshotSafe(
   })
 }
 
+/**
+ * Mismo índice que `getCachedObligacionTaskIndex` (misma clave de `singleFlight`): cuando el
+ * sondeo pide esto fuera de una Server Action (no puede expirar con `updateTag`, cae aquí) a la
+ * vez que trámites pide el índice para excluir esas tareas, las dos llamadas comparten una sola
+ * lectura a Odoo en vez de reconstruir el árbol por duplicado.
+ */
 async function loadFreshObligacionNotificationSnapshot(
   partnerId: number
 ): Promise<ObligacionNotificationSnapshot> {
-  return singleFlight(`obligacion-notification-fresh:${partnerId}`, async () => {
-    const projectIds = await fetchClientProjectIds(partnerId)
-    const index = await buildObligacionTaskIndex(projectIds)
-    markSnapshotLoaded('obligaciones', partnerId)
-    return { leaves: withoutAttachmentCount(index.leaves) }
-  })
+  const index = await loadObligacionTaskIndex(partnerId)
+  return { leaves: withoutAttachmentCount(index.leaves) }
 }
 
 export async function getFreshObligacionNotificationSnapshotSafe(
