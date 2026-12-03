@@ -2,6 +2,7 @@ import { Lock } from 'lucide-react'
 
 import { facturacion } from '@/content/facturacion'
 import { isLocked } from '@/src/modules/facturacion/domain/invoice-rules'
+import { ledgerRowStatus } from '@/src/modules/facturacion/domain/ledger'
 import { paymentStatus } from '@/src/modules/facturacion/domain/payment-status'
 import type { Invoice } from '@/src/modules/facturacion/domain/types'
 
@@ -56,4 +57,22 @@ export function LifecyclePills({ invoice, rectified = false }: { invoice: Invoic
       {rectified ? <Pill tone="canceled">{copy.rectified}</Pill> : null}
     </>
   )
+}
+
+/** Estado de una factura en la lista y en su panel: borrador, corrección, cobrada o los días de su vencimiento. */
+export function LedgerStatusPill({ invoice, today }: { invoice: Invoice; today: string }) {
+  const status = ledgerRowStatus(invoice, today)
+  const text = facturacion.ledger.status
+  switch (status.kind) {
+    case 'borrador':
+      return <Pill tone="neutral">{text.borrador}</Pill>
+    case 'correccion':
+      return <Pill tone="neutral">{text.correccion}</Pill>
+    case 'cobrada':
+      return <Pill tone="done">{text.cobrada}</Pill>
+    case 'vencida':
+      return <Pill tone="canceled">{text.vencida(status.days)}</Pill>
+    case 'vence':
+      return <Pill tone="neutral">{status.days === 0 ? text.venceHoy : text.vence(status.days)}</Pill>
+  }
 }

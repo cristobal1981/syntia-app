@@ -16,6 +16,8 @@ import { FacturacionProvider } from '@/src/modules/facturacion/ui/facturacion-pr
 import { FacturacionTabs, LedgerActions } from '@/src/modules/facturacion/ui/facturacion-header'
 import { FacturacionShell } from '@/src/modules/facturacion/ui/facturacion-shell'
 import { LedgerHome } from '@/src/modules/facturacion/ui/ledger-home'
+import { InvoicePanelContent } from '@/src/modules/facturacion/ui/invoice-panel'
+import { Dialog } from '@/components/ui/dialog'
 import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { SAMPLE_INVOICES } from '@/src/modules/facturacion/domain/sample-invoices'
 import {
@@ -563,10 +565,12 @@ describe('inicio: el libro de facturas', () => {
     expect(html).toContain('Facturado cada mes de 2026')
   })
 
-  it('primero el borrador (al editor) y luego las emitidas (a su ficha), de la más reciente a la más antigua', () => {
+  it('primero el borrador (al editor) y luego las emitidas (a su panel), de la más reciente a la más antigua', () => {
     const html = home()
     expect(html).toContain('href="/facturacion/facturas/ejemplo-15/editar"')
-    expect(html).toContain('href="/facturacion/facturas/ejemplo-14"')
+    // Una emitida se abre en el panel lateral, sin salir de la lista y conservando el filtro.
+    expect(html).toContain('href="/facturacion?factura=ejemplo-14"')
+    expect(home('ver=vencidas')).toContain('href="/facturacion?ver=vencidas&amp;factura=ejemplo-11"')
     const plain = text(html)
     expect(plain.indexOf('F-2026-0006')).toBeLessThan(plain.indexOf('F-2026-0001'))
     expect(plain.indexOf('Borrador')).toBeLessThan(plain.indexOf('F-2026-0006'))
@@ -614,5 +618,64 @@ describe('cabecera de Facturación', () => {
     expect(html).toContain('href="/facturacion/facturas/nueva"')
     expect(text(html)).toContain('Nueva factura')
     expect(text(html)).toContain('Duplicar una reciente')
+  })
+})
+
+describe('panel lateral de una factura', () => {
+  const invoice = (id: string) => SAMPLE_INVOICES.find((candidate) => candidate.id === id)!
+  const panel = (id: string, initialTab?: 'documento' | 'historial' | 'registro') =>
+    render(
+      '/facturacion',
+      createElement(Dialog, { open: true }, createElement(InvoicePanelContent, { invoice: invoice(id), onOpenInvoice: () => {}, initialTab }))
+    )
+
+  it('una emitida sin cobrar: su número, cobrarla y corregirla, y el documento con el candado', () => {
+    const html = panel('ejemplo-14')
+    const plain = text(html)
+    expect(plain).toContain('F-2026-0006')
+    expect(plain).toContain('Marcar como cobrada')
+    expect(plain).toContain('Corregir')
+    expect(plain).toContain('Emitida: no se puede modificar')
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Documento</)
+    expect(html).toContain('href="/facturacion/facturas/ejemplo-14"')
+  })
+
+  it('un borrador: editarlo, sin cobrar ni corregir', () => {
+    const html = panel('ejemplo-15')
+    const plain = text(html)
+    expect(html).toContain('href="/facturacion/facturas/ejemplo-15/editar"')
+    expect(plain).toContain('Editar borrador')
+    expect(plain).not.toContain('Marcar como cobrada')
+    expect(html).not.toMatch(/>\s*Corregir\s*</)
+  })
+
+  it('una ya cobrada no ofrece cobrarla otra vez; una corrección no se cobra ni se vuelve a corregir', () => {
+    expect(text(panel('ejemplo-06'))).not.toContain('Marcar como cobrada')
+    const rect = panel('ejemplo-r1')
+    expect(text(rect)).not.toContain('Marcar como cobrada')
+    expect(rect).not.toMatch(/>\s*Corregir\s*</)
+  })
+
+  it('la corrección enlaza a la factura que corrige, y esta a su corrección con el importe vigente', () => {
+    expect(text(panel('ejemplo-r1'))).toContain('Corrige la factura F-2026-0002')
+    const original = text(panel('ejemplo-02'))
+    expect(original).toContain('Corregida por')
+    expect(original).toContain('R-2026-0001')
+    expect(original).toContain('Importe vigente tras corregir')
+  })
+
+  it('registro: tipo de factura, NIF del emisor, encadenado y la huella reservada para Veri*factu', () => {
+    const plain = text(panel('ejemplo-r1', 'registro'))
+    expect(plain).toContain('R4 · Rectificativa por otras causas')
+    expect(plain).toContain('NIF del emisor')
+    // La corrección se encadena al registro anterior del mismo emisor: el de F-2026-0002.
+    expect(plain).toContain('Encadenado a F-2026-0002')
+    expect(plain).toContain('Se calculará al activar Veri*factu')
+    expect(text(panel('ejemplo-01', 'registro'))).toContain('Primer registro de este emisor')
+    expect(text(panel('ejemplo-15', 'registro'))).toContain('Sin registro: se crea al emitir la factura.')
+  })
+
+  it('historial: los apuntes de esa factura', () => {
+    expect(text(panel('ejemplo-14', 'historial'))).toContain('Apuntes automáticos que no se pueden editar ni borrar.')
   })
 })

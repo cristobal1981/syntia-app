@@ -16,8 +16,8 @@ type SideDrawerProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   children: React.ReactNode
-  /** `default` = 28 rem, `wide` = 32 rem (desde `sm`). */
-  size?: 'default' | 'wide'
+  /** `default` = 28 rem, `wide` = 32 rem, `document` = 42 rem (desde `sm`), para ver un documento entero. */
+  size?: 'default' | 'wide' | 'document'
   /**
    * `stack`: sin relleno y en columna; el contenido pinta su cabecera, cuerpo con
    * scroll y pie. `padded`: con relleno y scroll propio, para formularios simples.
@@ -58,7 +58,7 @@ export function SideDrawer({
           data-tour={dataTour}
           className={cn(
             'fixed inset-y-0 right-0 left-auto z-50 h-dvh max-h-dvh w-full max-w-md translate-x-0 translate-y-0 rounded-none border-y-0 border-r-0 bg-card shadow-lg outline-none dark:shadow-none [--field-bg:var(--background)]',
-            size === 'wide' ? 'sm:max-w-lg' : 'sm:max-w-md',
+            size === 'document' ? 'sm:max-w-[42rem]' : size === 'wide' ? 'sm:max-w-lg' : 'sm:max-w-md',
             layout === 'stack'
               ? 'flex flex-col gap-0 overflow-hidden overscroll-contain p-0'
               : 'grid gap-4 overflow-y-auto overscroll-contain p-6',

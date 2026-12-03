@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 
 import { localIsoDate } from '@/src/modules/facturacion/domain/dates'
 import type { InvoiceEvent } from '@/src/modules/facturacion/domain/invoice-events'
+import type { InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { accountedInvoices } from '@/src/modules/facturacion/domain/invoice-rules'
 import type { Issuer } from '@/src/modules/facturacion/domain/issuer'
 import { isSameIssuer } from '@/src/modules/facturacion/domain/issuer-from-profile'
@@ -34,6 +35,8 @@ type FacturacionContextValue = {
   products: Product[]
   issuer: Issuer
   events: InvoiceEvent[]
+  /** Registro de facturación: uno por factura emitida, encadenados por emisor. */
+  records: InvoiceRecord[]
   today: string
   section: SectionDefinition
   /** Pantalla de detalle o edición: sin filtros de periodo. */
@@ -88,6 +91,7 @@ export function FacturacionProvider({ children, odooIssuer = null }: { children:
     products: state.products,
     issuer: odooIssuer ?? state.issuer,
     events: state.events,
+    records: state.records,
     today,
     section,
     nested,

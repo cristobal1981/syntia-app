@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildIssueRecord, invoiceRecordType, lastRecordOf, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
+import { buildIssueRecord, invoiceRecordType, lastRecordOf, recordTrail, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { DEMO_ISSUER } from '@/src/modules/facturacion/domain/issuer'
 import { makeInvoice } from '@/src/modules/facturacion/domain/test-fixtures'
 
@@ -96,5 +96,25 @@ describe('lastRecordOf', () => {
     const records = [record({ id: 'a' }), record({ id: 'b', issuerTaxId: 'otro' }), record({ id: 'c' })]
     expect(lastRecordOf(records, DEMO_ISSUER.taxId)?.id).toBe('c')
     expect(lastRecordOf(records, 'nadie')).toBeNull()
+  })
+})
+
+describe('recordTrail', () => {
+  it('los registros de una factura, cada uno con el anterior al que se encadena', () => {
+    const records = [
+      record({ id: 'r1', invoiceId: 'a' }),
+      record({ id: 'r2', invoiceId: 'b', previousRecordId: 'r1' }),
+      record({ id: 'r3', invoiceId: 'c', previousRecordId: 'r2' }),
+    ]
+    expect(recordTrail(records, 'b')).toEqual([{ record: records[1], previous: records[0] }])
+    expect(recordTrail(records, 'a')).toEqual([{ record: records[0], previous: null }])
+  })
+
+  it('una factura sin registro (un borrador) no tiene rastro', () => {
+    expect(recordTrail([record({ invoiceId: 'a' })], 'borrador')).toEqual([])
+  })
+
+  it('si el anterior ya no está entre los registros, queda sin enlazar en vez de fallar', () => {
+    expect(recordTrail([record({ id: 'r2', invoiceId: 'b', previousRecordId: 'perdido' })], 'b')[0].previous).toBeNull()
   })
 })

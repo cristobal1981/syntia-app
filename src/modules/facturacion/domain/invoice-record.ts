@@ -74,3 +74,15 @@ export function buildIssueRecord(
     hash: null,
   }
 }
+
+export type RecordLink = { record: InvoiceRecord; previous: InvoiceRecord | null }
+
+/** Los registros de una factura, cada uno con el registro anterior del mismo emisor al que se encadena. */
+export function recordTrail(records: readonly InvoiceRecord[], invoiceId: string): RecordLink[] {
+  return records
+    .filter((record) => record.invoiceId === invoiceId)
+    .map((record) => ({
+      record,
+      previous: record.previousRecordId ? (records.find((candidate) => candidate.id === record.previousRecordId) ?? null) : null,
+    }))
+}

@@ -14,21 +14,22 @@ import {
   filterLedger,
   LEDGER_FILTERS,
   ledgerDate,
-  ledgerRowStatus,
   type LedgerFilter,
 } from '@/src/modules/facturacion/domain/ledger'
 import { buildMonthlySeries } from '@/src/modules/facturacion/domain/dashboard'
 import { formatCents } from '@/src/modules/facturacion/domain/money'
 import type { Invoice } from '@/src/modules/facturacion/domain/types'
 import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provider'
-import { Pill } from '@/src/modules/facturacion/ui/invoice-badges'
+import { LedgerStatusPill } from '@/src/modules/facturacion/ui/invoice-badges'
+import { InvoicePanel } from '@/src/modules/facturacion/ui/invoice-panel'
 import { MonthlyChart } from '@/src/modules/facturacion/ui/monthly-chart'
 import { PortalFilterChip } from '@/src/modules/portal/ui/portal-filter-chip'
-import { invoiceDetailHref, invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
+import { invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
 
 const copy = facturacion.ledger
 const PAGE_SIZE = 50
 const FILTER_PARAM = 'ver'
+const INVOICE_PARAM = 'factura'
 
 function isLedgerFilter(value: string | null): value is LedgerFilter {
   return value !== null && (LEDGER_FILTERS as readonly string[]).includes(value)
@@ -37,25 +38,36 @@ function isLedgerFilter(value: string | null): value is LedgerFilter {
 const monthShort = (month: number) => facturacion.monthsShort[(month + 11) % 12].toLowerCase()
 
 /**
- * El filtro vive en la URL (`?ver=vencidas`): al volver de una ficha la lista sigue como estaba
- * y se puede enlazar. La búsqueda es local: se escribe y se borra al momento.
+ * El filtro (`?ver=vencidas`) y la factura abierta en el panel (`?factura=id`) viven en la URL:
+ * se pueden enlazar, el botón Atrás cierra el panel y al cerrarlo la lista sigue como estaba.
+ * La búsqueda es local: se escribe y se borra al momento.
  */
-function useLedgerFilter(): [LedgerFilter, (filter: LedgerFilter) => void] {
+function useLedgerUrl() {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const raw = searchParams.get(FILTER_PARAM)
-  const filter = isLedgerFilter(raw) ? raw : 'todas'
+  const filter: LedgerFilter = isLedgerFilter(raw) ? raw : 'todas'
+  const openInvoiceId = searchParams.get(INVOICE_PARAM)
 
-  function setFilter(next: LedgerFilter) {
+  function hrefWith(changes: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString())
-    if (next === 'todas') params.delete(FILTER_PARAM)
-    else params.set(FILTER_PARAM, next)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) params.delete(key)
+      else params.set(key, value)
+    }
     const query = params.toString()
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    return query ? `${pathname}?${query}` : pathname
   }
 
-  return [filter, setFilter]
+  return {
+    filter,
+    setFilter: (next: LedgerFilter) => router.replace(hrefWith({ [FILTER_PARAM]: next === 'todas' ? null : next }), { scroll: false }),
+    openInvoiceId,
+    panelHref: (invoiceId: string) => hrefWith({ [INVOICE_PARAM]: invoiceId }),
+    openInvoice: (invoiceId: string) => router.push(hrefWith({ [INVOICE_PARAM]: invoiceId }), { scroll: false }),
+    closePanel: () => router.replace(hrefWith({ [INVOICE_PARAM]: null }), { scroll: false }),
+  }
 }
 
 type SummaryCard = {
@@ -125,23 +137,6 @@ function MonthDetail({ changePercent, previousMonth }: { changePercent: number |
   )
 }
 
-function StatusPill({ invoice, today }: { invoice: Invoice; today: string }) {
-  const status = ledgerRowStatus(invoice, today)
-  const text = copy.status
-  switch (status.kind) {
-    case 'borrador':
-      return <Pill tone="neutral">{text.borrador}</Pill>
-    case 'correccion':
-      return <Pill tone="neutral">{text.correccion}</Pill>
-    case 'cobrada':
-      return <Pill tone="done">{text.cobrada}</Pill>
-    case 'vencida':
-      return <Pill tone="canceled">{text.vencida(status.days)}</Pill>
-    case 'vence':
-      return <Pill tone="neutral">{status.days === 0 ? text.venceHoy : text.vence(status.days)}</Pill>
-  }
-}
-
 function GapsNote({ invoice }: { invoice: Invoice }) {
   const gaps = draftGaps(invoice).filter((gap) => gap !== 'cliente')
   if (gaps.length === 0) return null
@@ -153,13 +148,14 @@ function GapsNote({ invoice }: { invoice: Invoice }) {
 }
 
 /** Datos que se repiten en la tabla (escritorio) y en la lista (móvil). */
-function rowView(invoice: Invoice, today: string) {
+function rowView(invoice: Invoice, today: string, panelHref: (invoiceId: string) => string) {
   const isDraft = invoice.status === 'borrador'
   const hasClient = invoice.counterpartyName.trim() !== ''
   return {
     isDraft,
     hasClient,
-    href: isDraft ? invoiceEditHref(invoice.id) : invoiceDetailHref(invoice.id),
+    // Un borrador se abre en el editor; una emitida, en el panel lateral sobre la lista.
+    href: isDraft ? invoiceEditHref(invoice.id) : panelHref(invoice.id),
     number: isDraft ? copy.draftNumber : invoice.invoiceNumber,
     concept: invoice.concept.trim() || copy.noConcept,
     date: isDraft ? '—' : ledgerDate(invoice.issueDate, today),
@@ -167,6 +163,8 @@ function rowView(invoice: Invoice, today: string) {
     amount: isDraft && !hasClient ? `${formatCents(invoice.baseCents)} ${copy.baseOnly}` : formatCents(invoice.totalCents),
   }
 }
+
+type ListProps = { invoices: Invoice[]; today: string; panelHref: (invoiceId: string) => string }
 
 function ClientCell({ invoice, href, hasClient }: { invoice: Invoice; href: string; hasClient: boolean }) {
   if (hasClient) return <span className="block truncate text-foreground">{invoice.counterpartyName}</span>
@@ -183,7 +181,7 @@ function ClientCell({ invoice, href, hasClient }: { invoice: Invoice; href: stri
 const ROW_LINK =
   'rounded-sm font-sans tabular-nums after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset'
 
-function LedgerTable({ invoices, today }: { invoices: Invoice[]; today: string }) {
+function LedgerTable({ invoices, today, panelHref }: ListProps) {
   const columns = copy.columns
   return (
     <div className="hidden md:block">
@@ -213,7 +211,7 @@ function LedgerTable({ invoices, today }: { invoices: Invoice[]; today: string }
         </thead>
         <tbody>
           {invoices.map((invoice) => {
-            const row = rowView(invoice, today)
+            const row = rowView(invoice, today, panelHref)
             return (
               <tr
                 key={invoice.id}
@@ -241,7 +239,7 @@ function LedgerTable({ invoices, today }: { invoices: Invoice[]; today: string }
                   {row.amount}
                 </td>
                 <td className="py-3 pr-5">
-                  <StatusPill invoice={invoice} today={today} />
+                  <LedgerStatusPill invoice={invoice} today={today} />
                 </td>
               </tr>
             )
@@ -252,11 +250,11 @@ function LedgerTable({ invoices, today }: { invoices: Invoice[]; today: string }
   )
 }
 
-function LedgerList({ invoices, today }: { invoices: Invoice[]; today: string }) {
+function LedgerList({ invoices, today, panelHref }: ListProps) {
   return (
     <ul className="flex flex-col divide-y divide-border md:hidden dark:divide-border/50">
       {invoices.map((invoice) => {
-        const row = rowView(invoice, today)
+        const row = rowView(invoice, today, panelHref)
         return (
           <li key={invoice.id} className="relative flex flex-col gap-1.5 px-4 py-3 active:bg-muted/50">
             <div className="flex items-baseline justify-between gap-3">
@@ -279,7 +277,7 @@ function LedgerList({ invoices, today }: { invoices: Invoice[]; today: string })
               {row.isDraft && row.hasClient ? <GapsNote invoice={invoice} /> : null}
             </div>
             <div>
-              <StatusPill invoice={invoice} today={today} />
+              <LedgerStatusPill invoice={invoice} today={today} />
             </div>
           </li>
         )
@@ -387,7 +385,8 @@ function summaryCards(summary: LedgerSummary, invoices: Invoice[], today: string
  */
 export function LedgerHome() {
   const { allInvoices, today } = useFacturacion()
-  const [filter, setFilter] = useLedgerFilter()
+  const url = useLedgerUrl()
+  const { filter, setFilter } = url
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
 
@@ -480,8 +479,8 @@ export function LedgerHome() {
           </EmptyState>
         ) : (
           <>
-            <LedgerTable invoices={visible} today={today} />
-            <LedgerList invoices={visible} today={today} />
+            <LedgerTable invoices={visible} today={today} panelHref={url.panelHref} />
+            <LedgerList invoices={visible} today={today} panelHref={url.panelHref} />
             {rows.length > visible.length ? (
               <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-sm text-muted-foreground dark:border-border/50">
                 <span>{copy.showing(visible.length, rows.length)}</span>
@@ -493,6 +492,8 @@ export function LedgerHome() {
           </>
         )}
       </section>
+
+      <InvoicePanel invoiceId={url.openInvoiceId} onClose={url.closePanel} onOpenInvoice={url.openInvoice} />
     </div>
   )
 }
