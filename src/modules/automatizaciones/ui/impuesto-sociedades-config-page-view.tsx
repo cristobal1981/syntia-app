@@ -235,6 +235,7 @@ export function ImpuestoSociedadesConfigPageView({
               </p>
               <Button
                 type="button"
+                variant="outline"
                 className="mt-6 gap-2"
                 onClick={() => {
                   setEditingConfig(null)

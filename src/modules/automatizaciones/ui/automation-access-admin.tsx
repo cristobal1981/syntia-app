@@ -277,6 +277,7 @@ export function AutomationAccessAdmin({
                     <div className="flex flex-wrap justify-end gap-1">
                       <Button
                         type="button"
+                        variant="outline"
                         size="sm"
                         onClick={() => handleSave(automation.id)}
                         disabled={isSaving}

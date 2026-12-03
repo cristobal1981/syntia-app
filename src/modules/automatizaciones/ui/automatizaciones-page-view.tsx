@@ -207,6 +207,7 @@ export function AutomatizacionesPageView({
           {isAdmin ? (
             <Button
               type="button"
+              variant="outline"
               className="mt-6 gap-2"
               onClick={() => setCreateOpen(true)}
             >

@@ -49,13 +49,17 @@ export function DriveErrorNotice({
   const tone = TONE_STYLES[presentation.tone]
   const Icon = code === 'offline' ? WifiOff : tone.icon
   const isPanel = variant === 'panel'
+  // Un solo botón sólido por vista: el panel ocupa el hueco de la lista y su primera acción va en
+  // sólido; el banner va encima de una vista que ya tiene el suyo, así que todo él va con borde.
+  const showsRetry = Boolean(onRetry) && presentation.actions.includes('retry')
+  const leadVariant = isPanel ? 'default' : 'outline'
 
   const buttons = presentation.actions.flatMap((action) => {
     switch (action) {
       case 'retry':
         return onRetry
           ? [
-              <Button key={action} type="button" size="sm" className="cursor-pointer" onClick={onRetry}>
+              <Button key={action} type="button" size="sm" variant={leadVariant} className="cursor-pointer" onClick={onRetry}>
                 <RefreshCw className="size-4" aria-hidden />
                 Reintentar
               </Button>,
@@ -71,7 +75,7 @@ export function DriveErrorNotice({
           : []
       case 'login':
         return [
-          <Button key={action} asChild size="sm">
+          <Button key={action} asChild size="sm" variant={leadVariant}>
             <a href="/login">
               <LogIn className="size-4" aria-hidden />
               Iniciar sesión
@@ -84,6 +88,8 @@ export function DriveErrorNotice({
             key={action}
             type="button"
             size="sm"
+            // Con «Reintentar» al lado, recargar es la salida de apoyo.
+            variant={showsRetry ? 'outline' : leadVariant}
             className="cursor-pointer"
             onClick={() => window.location.reload()}
           >
