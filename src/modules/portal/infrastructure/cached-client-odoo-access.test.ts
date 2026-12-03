@@ -51,6 +51,7 @@ import {
   isSnapshotLoadedWithin,
   forgetRecentTramitesLoad,
   expireClientPortalCaches,
+  getCachedClientProjectIds,
 } from '@/src/modules/portal/infrastructure/cached-client-odoo-access'
 
 const leaf = { id: 11, name: 'Modelo 420', modifiedAt: '2026-10-22', state: '01_in_progress' }
@@ -429,6 +430,47 @@ describe('carga única: las cargas simultáneas del mismo snapshot comparten una
     await Promise.all([a, b])
 
     expect(buildObligacionTaskIndex).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('proyectos del cliente: los piden el índice de obligaciones y el snapshot de trámites', () => {
+  // Medido en local con ODOO_REQUEST_LOG (2026-12-03): cada carga en frío de Trámites leía
+  // project.project dos veces seguidas (el índice y luego el snapshot); unstable_cache no las junta.
+  it('dos llamadas SEGUIDAS del mismo cliente leen de Odoo una sola vez', async () => {
+    fetchClientProjectIds.mockResolvedValue([3, 4])
+
+    expect(await getCachedClientProjectIds(9301)).toEqual([3, 4])
+    expect(await getCachedClientProjectIds(9301)).toEqual([3, 4])
+
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(1)
+  })
+
+  it('pasados los 5 s de reutilización vuelve a leer', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchClientProjectIds.mockResolvedValue([3])
+      await getCachedClientProjectIds(9302)
+      vi.advanceTimersByTime(5_001)
+      await getCachedClientProjectIds(9302)
+      expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clientes distintos no comparten la lectura', async () => {
+    fetchClientProjectIds.mockResolvedValue([3])
+    await getCachedClientProjectIds(9303)
+    await getCachedClientProjectIds(9304)
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
+  })
+
+  it('«Actualizar» la olvida: la siguiente lectura va a Odoo', async () => {
+    fetchClientProjectIds.mockResolvedValue([3])
+    await getCachedClientProjectIds(9305)
+    expireClientPortalCaches(9305)
+    await getCachedClientProjectIds(9305)
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
   })
 })
 

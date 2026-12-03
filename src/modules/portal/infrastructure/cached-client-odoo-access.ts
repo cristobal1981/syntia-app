@@ -110,6 +110,17 @@ export function forgetRecentObligacionTaskIndexLoad(partnerId: number): void {
 }
 
 /**
+ * Igual, para los proyectos del cliente: los piden seguidos el índice de obligaciones y el snapshot
+ * de trámites, y `unstable_cache` no junta las dos lecturas: cada carga en frío de Trámites leía
+ * project.project dos veces (medido en local con ODOO_REQUEST_LOG el 2026-12-03).
+ */
+const CLIENT_PROJECT_IDS_RECENT_LOAD_REUSE_MS = 5_000
+
+function forgetRecentClientProjectIdsLoad(partnerId: number): void {
+  recentLoads.delete(`client-project-ids:${partnerId}`)
+}
+
+/**
  * Cuándo se ejecutó por última vez, en este proceso, una carga REAL contra Odoo de cada snapshot
  * (`unstable_cache` no dice la edad de lo que devuelve). Sirve para que el primer sondeo tras
  * cargar una página reutilice lo que el render acaba de leer en vez de repetirlo. Si no consta
@@ -239,7 +250,10 @@ export async function getCachedClientProjectIds(
   partnerId: number
 ): Promise<number[]> {
   const cached = unstable_cache(
-    () => fetchClientProjectIds(partnerId),
+    () =>
+      singleFlight(`client-project-ids:${partnerId}`, () => fetchClientProjectIds(partnerId), {
+        reuseForMs: CLIENT_PROJECT_IDS_RECENT_LOAD_REUSE_MS,
+      }),
     ['client-project-ids', String(partnerId)],
     {
       revalidate: CLIENT_PROJECT_IDS_REVALIDATE_SECONDS,
@@ -434,6 +448,7 @@ function expireCacheTagsNow(tags: string[]): boolean {
 export function expireClientPortalCaches(partnerId: number): boolean {
   forgetRecentTramitesLoad(partnerId)
   forgetRecentObligacionTaskIndexLoad(partnerId)
+  forgetRecentClientProjectIdsLoad(partnerId)
   return expireCacheTagsNow([
     tramitesSnapshotCacheTag(partnerId),
     clientProjectIdsCacheTag(partnerId),
