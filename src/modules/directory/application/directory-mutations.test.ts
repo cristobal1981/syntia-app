@@ -5,7 +5,6 @@ import type { ClientRecord, DirectoryListScope } from '@/src/modules/directory/d
 import {
   bulkAssignAdvisorAction,
   createClientAction,
-  createClientCore,
   createGestorAction,
   deleteClientAction,
   deleteGestorAction,
@@ -18,6 +17,7 @@ import {
   updateClientAction,
   updateGestorAction,
 } from '@/src/modules/directory/application/directory-mutations'
+import { createClientCore } from '@/src/modules/directory/application/create-client-core'
 
 const {
   getSession,
@@ -396,6 +396,14 @@ describe('createClientAction', () => {
 })
 
 describe('createClientCore (used directly by the Odoo webhook, no session)', () => {
+  it('lives outside any \'use server\' file, so it can never become a public Server Action', async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync('src/modules/directory/application/create-client-core.ts', 'utf8')
+    expect(source).not.toMatch(/^\s*['"]use server['"]/m)
+    const mutations = readFileSync('src/modules/directory/application/directory-mutations.ts', 'utf8')
+    expect(mutations).not.toMatch(/export async function createClientCore/)
+  })
+
   it('creates the client with the given input, validation errors block the write', async () => {
     const result = await createClientCore({
       clientKind: 'person',
