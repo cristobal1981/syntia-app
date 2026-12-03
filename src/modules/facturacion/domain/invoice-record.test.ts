@@ -84,6 +84,11 @@ describe('buildIssueRecord', () => {
     const draft = makeInvoice({ status: 'borrador', invoiceNumber: '', sequence: null, issuedAt: null, issuer: null })
     expect(() => buildIssueRecord(draft, [], { id: 'rec-1', now })).toThrow()
   })
+
+  it('tampoco registra un borrador aunque ya lleve los datos del emisor', () => {
+    const draft = makeInvoice({ status: 'borrador', invoiceNumber: '', sequence: null, issuedAt: null })
+    expect(() => buildIssueRecord(draft, [], { id: 'rec-1', now })).toThrow()
+  })
 })
 
 describe('lastRecordOf', () => {
