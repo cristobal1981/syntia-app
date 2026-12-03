@@ -93,6 +93,8 @@ export const portal = {
       unknown: 'No pudimos actualizar la contraseña. Inténtalo de nuevo.',
       account_disabled:
         'Esta cuenta no tiene acceso a la plataforma. Contacta con tu asesoría.',
+      password_updated_login:
+        'Tu contraseña se ha cambiado, pero no pudimos abrir la sesión. Entra con la contraseña nueva.',
     },
   },
   search: {

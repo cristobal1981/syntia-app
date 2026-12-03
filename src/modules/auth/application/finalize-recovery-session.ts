@@ -6,10 +6,11 @@ import { establishPortalSession } from '@/src/modules/auth/application/establish
 import { resolvePortalUserFromAuth } from '@/src/modules/auth/application/resolve-portal-user'
 import { createSupabaseServerClient } from '@/src/modules/auth/infrastructure/supabase/server'
 import { isSupabaseConfigured } from '@/src/modules/auth/infrastructure/supabase/env'
+import type { FinalizeRecoveryError } from '@/src/modules/auth/domain/finalize-recovery-error'
 
 export type FinalizeRecoveryResult =
   | { ok: true }
-  | { ok: false; error: 'not_configured' | 'no_session' | 'account_disabled' }
+  | { ok: false; error: FinalizeRecoveryError }
 
 export async function finalizeRecoverySessionAction(): Promise<FinalizeRecoveryResult> {
   if (!isSupabaseConfigured()) {
