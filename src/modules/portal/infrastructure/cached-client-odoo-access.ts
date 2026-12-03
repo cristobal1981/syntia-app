@@ -104,6 +104,31 @@ export function forgetRecentTramitesLoad(partnerId: number): void {
  */
 const OBLIGACION_TASK_INDEX_RECENT_LOAD_REUSE_MS = 5_000
 
+/**
+ * Lo último que este proceso leyó de Odoo para ese cliente, si tiene como mucho `maxAgeMs`, sin
+ * provocar ninguna carga. Para comprobaciones que solo necesitan saber si un registro está ahí: lo
+ * que se invalida por un cambio real (`forgetRecent…`) ya no aparece.
+ */
+function peekRecentLoad<T>(key: string, maxAgeMs: number): T | undefined {
+  const recent = recentLoads.get(key)
+  if (!recent || Date.now() - recent.at > maxAgeMs) return undefined
+  return recent.value as T
+}
+
+export function peekRecentTramitesSnapshot(
+  partnerId: number,
+  maxAgeMs: number
+): TramitesSnapshot | undefined {
+  return peekRecentLoad(`tramites-snapshot:${partnerId}`, maxAgeMs)
+}
+
+export function peekRecentObligacionTaskIndex(
+  partnerId: number,
+  maxAgeMs: number
+): ObligacionTaskIndex | undefined {
+  return peekRecentLoad(`obligacion-task-index:${partnerId}`, maxAgeMs)
+}
+
 /** Ver `forgetRecentTramitesLoad`: mismo motivo, para el índice de obligaciones. */
 export function forgetRecentObligacionTaskIndexLoad(partnerId: number): void {
   recentLoads.delete(`obligacion-task-index:${partnerId}`)

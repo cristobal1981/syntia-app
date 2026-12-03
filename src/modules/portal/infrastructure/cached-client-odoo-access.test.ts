@@ -52,6 +52,8 @@ import {
   forgetRecentTramitesLoad,
   expireClientPortalCaches,
   getCachedClientProjectIds,
+  peekRecentTramitesSnapshot,
+  peekRecentObligacionTaskIndex,
 } from '@/src/modules/portal/infrastructure/cached-client-odoo-access'
 
 const leaf = { id: 11, name: 'Modelo 420', modifiedAt: '2026-10-22', state: '01_in_progress' }
@@ -520,5 +522,50 @@ describe('expireClientPortalCaches («Actualizar» del usuario)', () => {
     })
 
     expect(expireClientPortalCaches(7)).toBe(false)
+  })
+})
+
+describe('peekRecent…: lo último leído en este proceso, sin provocar cargas', () => {
+  const snapshot = { tasks: [{ id: 1 }], tickets: [], tagFilterActive: false }
+
+  it('sin ninguna carga no hay nada y no se lee de Odoo', () => {
+    expect(peekRecentTramitesSnapshot(9401, 90_000)).toBeUndefined()
+    expect(peekRecentObligacionTaskIndex(9401, 90_000)).toBeUndefined()
+    expect(fetchTramitesFromOdoo).not.toHaveBeenCalled()
+    expect(buildObligacionTaskIndex).not.toHaveBeenCalled()
+  })
+
+  it('tras cargar devuelve lo cargado dentro del margen y nada pasado el margen', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+      await getCachedTramitesSnapshot(9402)
+      await getCachedObligacionTaskIndex(9402)
+
+      vi.advanceTimersByTime(90_000)
+      expect(peekRecentTramitesSnapshot(9402, 90_000)).toEqual(snapshot)
+      expect(peekRecentObligacionTaskIndex(9402, 90_000)).toEqual({ leaves: [leaf], years: [] })
+
+      vi.advanceTimersByTime(1)
+      expect(peekRecentTramitesSnapshot(9402, 90_000)).toBeUndefined()
+      expect(peekRecentObligacionTaskIndex(9402, 90_000)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('es por cliente', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+    await getCachedTramitesSnapshot(9403)
+    expect(peekRecentTramitesSnapshot(9404, 90_000)).toBeUndefined()
+  })
+
+  it('lo invalidado por un cambio real («Actualizar», evento) ya no aparece', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+    await getCachedTramitesSnapshot(9405)
+    await getCachedObligacionTaskIndex(9405)
+    expireClientPortalCaches(9405)
+    expect(peekRecentTramitesSnapshot(9405, 90_000)).toBeUndefined()
+    expect(peekRecentObligacionTaskIndex(9405, 90_000)).toBeUndefined()
   })
 })

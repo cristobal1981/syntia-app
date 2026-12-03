@@ -2,6 +2,8 @@ import type { WorkerSectionHref } from '@/src/modules/colaboradores/domain/types
 import {
   getCachedObligacionTaskIndex,
   getCachedTramitesSnapshot,
+  peekRecentObligacionTaskIndex,
+  peekRecentTramitesSnapshot,
 } from '@/src/modules/portal/infrastructure/cached-client-odoo-access'
 import { odooSearchRead } from '@/src/modules/portal/infrastructure/odoo-json-client'
 import { getOdooTicketsModel, getTicketClosedField } from '@/src/modules/tramites/infrastructure/tramites-env'
@@ -78,73 +80,39 @@ async function verifyRecordBelongsToPartner(
   return verifyTicketBelongsToPartner(recordId, partnerId)
 }
 
-async function isTaskInClientCachedSnapshot(
-  taskId: number,
-  partnerId: number
-): Promise<boolean> {
-  const [tramites, obligIndex] = await Promise.all([
-    getCachedTramitesSnapshot(partnerId),
-    getCachedObligacionTaskIndex(partnerId),
-  ])
-
-  if (tramites.tasks.some((task) => task.id === taskId)) {
-    return true
-  }
-
-  return obligIndex.leaves.some((leaf) => leaf.id === taskId)
-}
-
-async function isTicketInClientCachedSnapshot(
-  ticketId: number,
-  partnerId: number
-): Promise<boolean> {
-  const tramites = await getCachedTramitesSnapshot(partnerId)
-  return tramites.tickets.some((ticket) => ticket.id === ticketId)
-}
-
 /**
- * Cuánto se espera al snapshot cacheado antes de comprobar el acceso directamente en Odoo. Con la
- * caché al día responde en milisegundos; si el sondeo la acaba de expirar y la está rellenando, esta
- * lectura se quedaría esperando ese relleno (lecturas de fondo, sin prioridad) y el chat tardaría
- * segundos en abrirse.
+ * Cuánto puede tener lo leído en este proceso para dar por bueno que un registro es del cliente: lo
+ * mismo que vive la caché de trámites (`TRAMITES_SNAPSHOT_REVALIDATE_SECONDS`), que antes se usaba aquí.
  */
-const SNAPSHOT_GRACE_MS = 400
+const RECENT_LOAD_MAX_AGE_MS = 90_000
+
+function isInRecentClientLoad(
+  kind: 'task' | 'ticket',
+  recordId: number,
+  partnerId: number
+): boolean {
+  const tramites = peekRecentTramitesSnapshot(partnerId, RECENT_LOAD_MAX_AGE_MS)
+  if (kind === 'ticket') {
+    return tramites?.tickets.some((ticket) => ticket.id === recordId) ?? false
+  }
+  if (tramites?.tasks.some((task) => task.id === recordId)) return true
+  const obligIndex = peekRecentObligacionTaskIndex(partnerId, RECENT_LOAD_MAX_AGE_MS)
+  return obligIndex?.leaves.some((leaf) => leaf.id === recordId) ?? false
+}
 
 /**
- * Evita verify Odoo cuando el registro ya está en snapshot cacheado del cliente. Si el snapshot no
- * responde a tiempo, la comprobación directa (una o dos lecturas, con la prioridad de quien llama)
- * decide por sí sola: es la fuente de verdad, el snapshot solo ahorra esa lectura.
+ * ¿El registro es del cliente? Si aparece en lo que este proceso leyó de Odoo hace poco, sí, sin
+ * preguntar. Si no, decide la comprobación directa (una o dos lecturas), que es la fuente de verdad.
+ * Nunca reconstruye los snapshots: abrir un chat con la caché fría costaba ~13 peticiones porque esta
+ * comprobación releía el listado de trámites y el índice de obligaciones enteros (medido en local el
+ * 2026-12-03).
  */
 export async function verifyClientRecordAccess(
   kind: 'task' | 'ticket',
   recordId: number,
   partnerId: number
 ): Promise<boolean> {
-  const viaSnapshot =
-    kind === 'task'
-      ? isTaskInClientCachedSnapshot(recordId, partnerId)
-      : isTicketInClientCachedSnapshot(recordId, partnerId)
-
-  let graceTimer: ReturnType<typeof setTimeout> | undefined
-  const answer = await Promise.race([
-    viaSnapshot.then(
-      (inSnapshot) => ({ inSnapshot }),
-      (error: unknown) => ({ error })
-    ),
-    new Promise<null>((resolve) => {
-      graceTimer = setTimeout(() => resolve(null), SNAPSHOT_GRACE_MS)
-    }),
-  ])
-  clearTimeout(graceTimer)
-
-  if (answer === null) {
-    // Sigue rellenándose: se ignora su resultado (un fallo tardío ya está manejado en el `race`)
-    // y se decide con Odoo.
-    return verifyRecordBelongsToPartner(kind, recordId, partnerId)
-  }
-  if ('error' in answer) throw answer.error
-  if (answer.inSnapshot) return true
-
+  if (isInRecentClientLoad(kind, recordId, partnerId)) return true
   return verifyRecordBelongsToPartner(kind, recordId, partnerId)
 }
 
