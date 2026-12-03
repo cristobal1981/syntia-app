@@ -7,29 +7,18 @@ export type SectionDefinition = {
   /** Segmento de la URL bajo `/facturacion`; vacío en el inicio. */
   slug: string
   icon: NavIconId
-  /** Muestra el selector de año y las cifras del periodo. */
-  usesPeriod: boolean
-  /** Muestra también los trimestres. */
-  usesQuarter: boolean
 }
 
-const section = (
-  id: SectionId,
-  slug: string,
-  icon: NavIconId,
-  usesPeriod = true,
-  usesQuarter = true
-): SectionDefinition => ({ id, slug, icon, usesPeriod, usesQuarter })
+const section = (id: SectionId, slug: string, icon: NavIconId): SectionDefinition => ({ id, slug, icon })
 
 export const SECTIONS: readonly SectionDefinition[] = [
-  // El inicio es el libro de facturas: sus cifras filtran la lista, sin selector de periodo.
-  section('inicio', '', 'invoicing', false, false),
-  // Ficha, editor y corrección de cada factura cuelgan de aquí.
+  // El inicio es el libro de facturas; cada factura emitida se abre en un panel sobre él.
+  section('inicio', '', 'invoicing'),
+  // El editor de factura (nueva y borradores) cuelga de aquí.
   section('invoices', 'facturas', 'invoicing'),
-  // El directorio de clientes no depende del periodo: lo facturado y lo pendiente son de siempre.
-  section('parties', 'clientes', 'contacts', false, false),
-  // El catálogo tampoco depende del periodo.
-  section('products', 'productos', 'documents', false, false),
+  // Clientes y catálogo: listas con su ficha en un panel lateral.
+  section('parties', 'clientes', 'contacts'),
+  section('products', 'productos', 'documents'),
 ]
 
 const FACTURACION_PATH = '/facturacion'
@@ -79,7 +68,7 @@ export function activeHomeTab(pathname: string): HomeTab['id'] {
 const INVOICES_PATH = `${FACTURACION_PATH}/facturas`
 
 /** Ficha de una factura emitida. */
-export const invoiceDetailHref = (invoiceId: string) => `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}`
+const invoicePath = (invoiceId: string) => `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}`
 /** Editor de un borrador. */
-export const invoiceEditHref = (invoiceId: string) => `${invoiceDetailHref(invoiceId)}/editar`
+export const invoiceEditHref = (invoiceId: string) => `${invoicePath(invoiceId)}/editar`
 export const NEW_INVOICE_HREF = `${INVOICES_PATH}/nueva`

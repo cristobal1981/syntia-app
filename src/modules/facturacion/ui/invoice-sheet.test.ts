@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-import { getInvoicingSnapshot, resetInvoicing } from '@/src/modules/facturacion/infrastructure/local-invoice-store'
+import { getInvoicingSnapshot, localInvoicingRepository, resetInvoicing } from '@/src/modules/facturacion/infrastructure/local-invoice-store'
 import { FacturacionProvider } from '@/src/modules/facturacion/ui/facturacion-provider'
 import { InvoiceSheet } from '@/src/modules/facturacion/ui/invoice-sheet'
 
@@ -153,4 +153,52 @@ describe('editor de factura', () => {
     renderSheet()
     expect(screen.getByRole('button', { name: /Asignar cliente/ })).toBeTruthy()
   })
+
+  it('un borrador sin guardar no ofrece eliminar', () => {
+    renderSheet()
+    expect(screen.queryByRole('button', { name: 'Eliminar borrador' })).toBeNull()
+  })
+
+  it('eliminar un borrador pide confirmación, lo borra y vuelve al inicio sin volver a crearlo', async () => {
+    const id = drafts()[0].id
+    renderSheet(id)
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar borrador' }))
+    expect(drafts().some((invoice) => invoice.id === id)).toBe(true)
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('no deja hueco en la numeración')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar borrador' }).at(-1)!)
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/facturacion'))
+    expect(drafts().some((invoice) => invoice.id === id)).toBe(false)
+    const count = drafts().length
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1200)))
+    expect(drafts()).toHaveLength(count)
+  })
+
+  it('eliminar justo después de escribir no deja que el guardado pendiente se intente', async () => {
+    const before = drafts().length
+    renderSheet()
+    fireEvent.change(screen.getByLabelText('Concepto de la línea 1'), { target: { value: 'Borrador nuevo' } })
+    await waitFor(() => expect(drafts()).toHaveLength(before + 1), { timeout: 3000 })
+    // Un cambio más y, antes de que se guarde, eliminar.
+    fireEvent.change(screen.getByLabelText('Concepto de la línea 1'), { target: { value: 'Cambio de última hora' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar borrador' }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Eliminar borrador' }).at(-1)!)
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/facturacion'))
+    const save = vi.spyOn(localInvoicingRepository, 'saveDraft')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1500)))
+    expect(save).not.toHaveBeenCalled()
+    save.mockRestore()
+    expect(drafts()).toHaveLength(before)
+  })
+
+  it('cancelar la confirmación no borra nada', async () => {
+    const id = drafts()[0].id
+    renderSheet(id)
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar borrador' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Cancelar/ }))
+    expect(drafts().some((invoice) => invoice.id === id)).toBe(true)
+    expect(push).not.toHaveBeenCalled()
+  })
+
 })

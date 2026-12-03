@@ -48,12 +48,13 @@ import { localInvoicingRepository } from '@/src/modules/facturacion/infrastructu
 import { ClientPicker } from '@/src/modules/facturacion/ui/client-picker'
 import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provider'
 import { NotFoundState } from '@/src/modules/facturacion/ui/not-found-state'
+import { PortalConfirmDialog } from '@/src/modules/portal/ui/portal-confirm-dialog'
 import { TramiteDrawerField, TramiteDrawerSelect } from '@/src/modules/tramites/ui/tramite-drawer-field'
 
 const copy = facturacion.sheet
 const editor = facturacion.editor
 const HOME_HREF = '/facturacion'
-const SETTINGS_HREF = '/facturacion/configuracion'
+const SETTINGS_HREF = '/perfil'
 const AUTOSAVE_MS = 900
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
@@ -143,6 +144,9 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
   const [picking, setPicking] = useState(false)
   const [preview, setPreview] = useState<Party | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  // Tras eliminar, el guardado automático no debe volver a crear el borrador.
+  const deletedRef = useRef(false)
   const [customDue, setCustomDue] = useState(() => dueTermOf(values) === 'otra')
 
   // Guardado en cola: nunca dos a la vez, y emitir espera al último.
@@ -155,6 +159,7 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
   const persist = useCallback(
     (snapshot: InvoiceFormValues): Promise<string | null> => {
       queueRef.current = queueRef.current.then(async () => {
+        if (deletedRef.current) return idRef.current
         const draft = draftFromForm(snapshot, issuer, source)
         const serialized = JSON.stringify(draft)
         if (serialized === lastSavedRef.current && idRef.current) return idRef.current
@@ -186,7 +191,7 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
 
   // Guardado automático: un rato después de dejar de escribir, si lo escrito se puede guardar.
   useEffect(() => {
-    if (!idRef.current && isBlankForm(values)) return
+    if (deletedRef.current || (!idRef.current && isBlankForm(values))) return
     const found = validateDraftForm(values, today)
     if (Object.keys(found).length > 0) return
     const timer = window.setTimeout(() => void persist(values), AUTOSAVE_MS)
@@ -257,6 +262,16 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
     router.push(HOME_HREF)
   }
 
+  async function deleteDraft() {
+    if (busy) return
+    setBusy(true)
+    deletedRef.current = true
+    const id = await queueRef.current
+    if (id) await localInvoicingRepository.deleteDraft(id)
+    toast.success(copy.deleted)
+    router.push(HOME_HREF)
+  }
+
   async function emit() {
     if (busy) return
     const found = validateInvoiceForm(values, today)
@@ -312,6 +327,11 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap justify-end gap-2">
+            {savedId ? (
+              <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                {copy.deleteDraft}
+              </Button>
+            ) : null}
             <Button type="button" variant="outline" disabled={busy} onClick={() => void saveAndLeave()}>
               {copy.saveDraft}
             </Button>
@@ -326,6 +346,16 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
           ) : null}
         </div>
       </header>
+
+      <PortalConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={copy.deleteTitle}
+        description={copy.deleteBody}
+        confirmLabel={copy.deleteDraft}
+        confirmVariant="destructive"
+        onConfirm={() => void deleteDraft()}
+      />
 
       {messages.length > 0 ? (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">

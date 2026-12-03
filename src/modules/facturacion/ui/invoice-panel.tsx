@@ -1,8 +1,9 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
-import { ExternalLink, FilePenLine, HandCoins, Lock, Undo2 } from 'lucide-react'
+import { FilePenLine, HandCoins, Lock, Printer, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,7 @@ import { eventsOf } from '@/src/modules/facturacion/domain/invoice-events'
 import { recordTrail, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { formatCents } from '@/src/modules/facturacion/domain/money'
 import { canRectify, netAmountsAfterRectification, rectificationsOf } from '@/src/modules/facturacion/domain/rectification'
-import { invoiceDetailHref, invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
+import { invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
 import type { Invoice } from '@/src/modules/facturacion/domain/types'
 import { localInvoicingRepository } from '@/src/modules/facturacion/infrastructure/local-invoice-store'
 import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provider'
@@ -147,12 +148,22 @@ export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'docu
             </Button>
           ) : null}
           <InvoiceActionsMenu label={detail.actions.more} actions={menu} />
-          <Button asChild size="sm" variant="ghost" className="ml-auto">
-            <Link href={isDraft ? invoiceEditHref(invoice.id) : invoiceDetailHref(invoice.id)}>
-              <ExternalLink aria-hidden />
-              {copy.openFull}
-            </Link>
-          </Button>
+          {!isDraft ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => {
+                // Solo se imprime la hoja de la factura (globals.css), así que tiene que estar a la vista.
+                flushSync(() => setTab('documento'))
+                window.print()
+              }}
+            >
+              <Printer aria-hidden />
+              {detail.print}
+            </Button>
+          ) : null}
         </div>
       </header>
 

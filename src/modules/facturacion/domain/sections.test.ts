@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   activeHomeTab,
   HOME_TABS,
-  invoiceDetailHref,
   invoiceEditHref,
   isNestedPath,
   NEW_INVOICE_HREF,
@@ -23,20 +22,9 @@ describe('SECTIONS', () => {
     expect(SECTIONS[0].id).toBe('inicio')
   })
 
-  it('sin periodo tampoco hay trimestres', () => {
-    for (const section of SECTIONS) {
-      if (!section.usesPeriod) expect(section.usesQuarter, section.id).toBe(false)
-    }
-  })
-
-  it('los clientes y los productos no usan periodo; las facturas usan año y trimestre', () => {
-    const byId = Object.fromEntries(SECTIONS.map((section) => [section.id, section]))
-    expect(byId.products).toMatchObject({ usesPeriod: false, usesQuarter: false })
-    expect(byId.settings).toBeUndefined()
-    expect(byId.parties).toMatchObject({ usesPeriod: false, usesQuarter: false })
-    expect(byId.inicio).toMatchObject({ usesPeriod: false, usesQuarter: false })
-    expect(byId.panel).toBeUndefined()
-    expect(byId.invoices).toMatchObject({ usesPeriod: true, usesQuarter: true })
+  it('clientes y productos tienen su sección; ya no hay panel ni configuración', () => {
+    const ids = SECTIONS.map((section) => section.id)
+    expect(ids).toEqual(['inicio', 'invoices', 'parties', 'products'])
   })
 })
 
@@ -102,8 +90,7 @@ describe('HOME_TABS', () => {
 })
 
 describe('enlaces de facturas', () => {
-  it('ficha, editor y nueva cuelgan de /facturacion/facturas', () => {
-    expect(invoiceDetailHref('abc')).toBe('/facturacion/facturas/abc')
+  it('editor y nueva cuelgan de /facturacion/facturas', () => {
     expect(invoiceEditHref('abc')).toBe('/facturacion/facturas/abc/editar')
     expect(NEW_INVOICE_HREF).toBe('/facturacion/facturas/nueva')
     expect(sectionForPath(invoiceEditHref('abc')).id).toBe('invoices')

@@ -21,6 +21,7 @@ import type { Invoice } from '@/src/modules/facturacion/domain/types'
 import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provider'
 import { LedgerStatusPill } from '@/src/modules/facturacion/ui/invoice-badges'
 import { InvoicePanel } from '@/src/modules/facturacion/ui/invoice-panel'
+import { LedgerAlerts } from '@/src/modules/facturacion/ui/ledger-alerts'
 import { MonthlyChart } from '@/src/modules/facturacion/ui/monthly-chart'
 import { usePanelParam } from '@/src/modules/facturacion/ui/use-panel-param'
 import { PortalFilterChip } from '@/src/modules/portal/ui/portal-filter-chip'
@@ -397,6 +398,7 @@ export function LedgerHome() {
 
   return (
     <div className="flex flex-col gap-5">
+      <LedgerAlerts />
       <section aria-labelledby="facturas-resumen" className="flex flex-col gap-2">
         <h2 id="facturas-resumen" className="text-sm font-medium text-muted-foreground">
           {filter === 'todas' ? copy.summary.title : copy.summary.of(copy.filterNames[filter])}

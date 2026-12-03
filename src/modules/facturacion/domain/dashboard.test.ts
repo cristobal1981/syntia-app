@@ -4,7 +4,6 @@ import {
   buildMonthlySeries,
   niceCeilCents,
   buildPendingSummary,
-  listOverdueInvoices,
 } from '@/src/modules/facturacion/domain/dashboard'
 import { accountedInvoices } from '@/src/modules/facturacion/domain/invoice-rules'
 import { SAMPLE_INVOICES } from '@/src/modules/facturacion/domain/sample-invoices'
@@ -56,23 +55,12 @@ describe('buildPendingSummary', () => {
     const [sample] = accounted.filter((i) => i.kind === 'ordinaria')
     const correction = { ...sample, id: 'c', kind: 'rectificativa' as const, paymentDate: null, dueDate: '2026-01-01', totalCents: -27600 }
     expect(buildPendingSummary([correction], TODAY)).toEqual({ pendingCents: 0, pendingCount: 0, overdueCents: 0, overdueCount: 0 })
-    expect(listOverdueInvoices([correction], TODAY, 5)).toEqual([])
   })
 
   it('una factura que vence hoy está pendiente, no vencida', () => {
     const [sample] = accounted
     const summary = buildPendingSummary([{ ...sample, paymentDate: null, dueDate: TODAY }], TODAY)
     expect(summary).toMatchObject({ pendingCount: 1, overdueCount: 0, overdueCents: 0 })
-  })
-})
-
-describe('listOverdueInvoices', () => {
-  it('ordena de más a menos atrasada y respeta el límite', () => {
-    const list = listOverdueInvoices(invoices, TODAY, 3)
-    expect(list.length).toBeLessThanOrEqual(3)
-    const dues = list.map((i) => i.dueDate)
-    expect(dues).toEqual([...dues].sort())
-    expect(list.every((i) => i.kind === 'ordinaria' && !i.paymentDate && i.dueDate < TODAY)).toBe(true)
   })
 })
 

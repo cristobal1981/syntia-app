@@ -23,17 +23,12 @@ import { ProductPanelContent } from '@/src/modules/facturacion/ui/product-panel'
 import { SAMPLE_PARTIES } from '@/src/modules/facturacion/domain/sample-parties'
 import { SAMPLE_PRODUCTS } from '@/src/modules/facturacion/domain/products'
 import type { Party } from '@/src/modules/facturacion/domain/party-directory'
-import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { SAMPLE_INVOICES } from '@/src/modules/facturacion/domain/sample-invoices'
 import {
   EditInvoiceSection,
-  InvoiceDetailSection,
-  InvoicesSection,
   NewInvoiceSection,
-  PanelSection,
   PartiesSection,
   ProductsSection,
-  RectifyInvoiceSection,
 } from '@/src/modules/facturacion/ui/section-views'
 
 // El proveedor exige `children` entre sus props; `createElement` los recibe como argumentos.
@@ -56,195 +51,6 @@ vi.setSystemTime(new Date('2026-10-16T12:00:00'))
 beforeEach(() => {
   nav.pathname = '/facturacion/panel'
   nav.search = ''
-})
-
-describe('lista de facturas', () => {
-  const html = render('/facturacion/facturas', createElement(InvoicesSection))
-
-  it('cada fila es un enlace a la ficha de la factura', () => {
-    expect(html).toContain('href="/facturacion/facturas/ejemplo-01"')
-    expect(html).toContain('F-2026-0001')
-  })
-
-  it('muestra el borrador sin número, la corrección y la factura corregida', () => {
-    const plain = text(html)
-    expect(plain).toContain('Sin número (borrador)')
-    expect(plain).toContain('Corrección')
-    expect(plain).toContain('Corregida')
-    expect(plain).toContain('Borrador')
-  })
-
-  it('cada fila lleva un único estado: cobro, no ciclo de vida ni revisión', () => {
-    const plain = text(html)
-    expect(plain).toContain('Cobrada')
-    expect(plain).not.toContain('Expedida')
-    expect(plain).not.toContain('Sin revisar')
-    expect(plain).not.toContain('Revisada')
-  })
-
-  it('habla de emitir y corregir, no de expedir ni rectificar, en la lista y el panel', () => {
-    const panel = text(render('/facturacion/panel', createElement(PanelSection)))
-    for (const plain of [text(html), panel]) {
-      expect(plain).not.toMatch(/expedi|rectificativ|rectificad|inalterab/i)
-    }
-  })
-
-  it('resume lo filtrado en tres cifras: facturado, pendiente de cobro y vencido, cada una con su recuento', () => {
-    const plain = text(html)
-    expect(plain).toMatch(/Facturado [\d.,]+ € 8 facturas/)
-    expect(plain).toMatch(/Pendiente de cobro [\d.,]+ € \d+ sin cobrar/)
-    expect(plain).toMatch(/Vencido [\d.,]+ € \d+ vencidas?/)
-  })
-
-  it('el vencido no cuenta las correcciones y sale en rojo si hay algo', () => {
-    expect(html).toContain('text-destructive">')
-    expect(text(html)).not.toMatch(/Vencido [\d.,]*-/)
-  })
-
-  it('las correcciones no cuentan como vencidas en los filtros: solo se ven en «Todas»', () => {
-    const plain = text(html)
-    // Vencidas: F-2026-0005 y F-2026-0004; no R-2026-0001.
-    expect(plain).toMatch(/Vencidas 2/)
-    expect(plain).toMatch(/Pendientes 1/)
-    expect(plain).toMatch(/Cobradas 3/)
-    expect(plain).toMatch(/Todas 8/)
-  })
-
-  it('los filtros de estado dicen cuántas facturas enseñan', () => {
-    const plain = text(html)
-    expect(plain).toMatch(/Todas 8/)
-    expect(plain).toMatch(/Pendientes \d+/)
-    expect(plain).toMatch(/Vencidas \d+/)
-    expect(plain).toMatch(/Cobradas \d+/)
-  })
-
-  it('el vencimiento va bajo la fecha y no hay columna de acciones', () => {
-    const plain = text(html)
-    expect(plain).toMatch(/Vencida hace \d+ días?/)
-    expect(plain).not.toContain('Ver detalle')
-    expect(plain).not.toContain('Acciones')
-  })
-
-  it('la acción de crear está en la barra fija, no repetida en la lista, y no hay recibidas ni subir documentos', () => {
-    expect(html).not.toContain('href="/facturacion/facturas/nueva"')
-    expect(html).not.toContain('tipo=recibida')
-    expect(text(html)).not.toContain('Subir factura')
-    expect(text(html)).not.toContain('Recibidas')
-  })
-
-  it('móvil primero: tarjetas apiladas con cliente, total, número, fecha y estado; la tabla solo desde md', () => {
-    expect(html).toContain('flex flex-col gap-2 md:hidden')
-    expect(html).toContain('hidden md:block')
-    // Cada tarjeta es un enlace a la ficha, sin enlaces anidados.
-    const cards = html.slice(html.indexOf('flex flex-col gap-2 md:hidden'), html.indexOf('hidden md:block'))
-    expect(cards.match(/href="\/facturacion\/facturas\/ejemplo-/g)?.length).toBeGreaterThan(5)
-    for (const card of cards.split('<li ').slice(1)) expect(card.match(/<a /g)?.length).toBe(1)
-    expect(text(cards)).toContain('Hotel Costa Teguise S.L.')
-    expect(text(cards)).toContain('Vence el')
-  })
-
-  it('móvil primero: los filtros de estado hacen scroll en una línea y desde sm pasan a la fila con el buscador', () => {
-    expect(html).toContain('overflow-x-auto')
-    expect(html).toContain('flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between')
-  })
-
-  it('el buscador es táctil en móvil: alto de 44 px y 16 px de letra para que iOS no haga zoom', () => {
-    expect(html).toContain('h-11 w-full text-base')
-  })
-
-  it('solo hay facturas emitidas: ninguna recibida de ejemplo', () => {
-    expect(html).not.toContain('Endesa')
-    expect(html).not.toContain('Vodafone')
-  })
-})
-
-describe('ficha de una factura', () => {
-  it('factura emitida: documento con sus datos, aviso de que no se puede modificar y corregir; sin editar ni borrar', () => {
-    const html = render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' }))
-    const plain = text(html)
-
-    expect(plain).toContain('F-2026-0003')
-    expect(plain).toContain('Factura emitida: no se puede modificar')
-    expect(plain).toContain('Estudio Gráfico Tías (demo)')
-    expect(plain).toContain('Cabildo de Lanzarote')
-    expect(html).toContain('/rectificar')
-    expect(html).not.toContain('/editar')
-    expect(plain).not.toContain('Eliminar')
-    expect(plain).not.toContain('Asiento contable')
-    expect(plain).toContain('Historial')
-  })
-
-  it('la acción principal depende del estado: pendiente de cobro → «Marcar como cobrada»; cobrada → ninguna', () => {
-    const pending = text(render('/facturacion/facturas/ejemplo-09', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-09' })))
-    expect(pending).toContain('Marcar como cobrada')
-    expect(pending).toContain('Corregir')
-    const paid = text(render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' })))
-    expect(paid).not.toContain('Marcar como cobrada')
-    expect(paid).toContain('Más')
-  })
-
-  it('las acciones secundarias (revisión, quitar cobro) no están a la vista; la revisión es un dato de la ficha', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' })))
-    expect(plain).not.toContain('Marcar como revisada')
-    expect(plain).not.toContain('Quitar el cobro')
-    expect(plain).toContain('Revisión de la asesoría')
-  })
-
-  it('una corrección no ofrece cobrarse ni corregirse', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-r1', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-r1' })))
-    expect(plain).not.toContain('Marcar como cobrada')
-    expect(plain).not.toContain('Corregir')
-  })
-
-  it('el historial va plegado con su recuento y los importes no se repiten fuera del documento', () => {
-    const html = render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' }))
-    expect(html).toMatch(/<details[^>]*>\s*<summary[^>]*>[^]*Historial/)
-    expect(text(html)).toMatch(/\d+ apuntes?|0 apuntes/)
-    expect(text(html)).not.toContain('Importes')
-  })
-
-  it('factura corregida: enlaza con su corrección y muestra el importe vigente', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-02', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-02' })))
-    expect(plain).toContain('Corregida por')
-    expect(plain).toContain('R-2026-0001')
-    expect(plain).toContain('Importe vigente tras corregir')
-  })
-
-  it('corrección: cita la factura corregida y el motivo (el documento conserva el término legal)', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-r1', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-r1' })))
-    expect(plain).toContain('FACTURA RECTIFICATIVA')
-    expect(plain).toContain('Rectifica la factura F-2026-0002')
-    expect(plain).toContain('Descuento por volumen pactado')
-  })
-
-  it('borrador: se puede emitir y editar, con Eliminar recogido en «Más», y avisa de que aún no tiene número', () => {
-    const html = render('/facturacion/facturas/ejemplo-15', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-15' }))
-    const plain = text(html)
-
-    expect(plain).toContain('Emitir factura')
-    expect(plain).toContain('Más')
-    expect(plain).not.toContain('Eliminar')
-    expect(html).toContain('/editar')
-    expect(plain).toContain('Todavía no tiene número')
-    expect(plain).toContain('BORRADOR')
-  })
-
-  it('una factura inexistente lo dice, explica por qué y ofrece volver a la lista', () => {
-    const html = render('/facturacion/facturas/nope', createElement(InvoiceDetailSection, { invoiceId: 'nope' }))
-    expect(text(html)).toContain('No encontramos esta factura')
-    expect(text(html)).toContain('Puede que se haya eliminado')
-    expect(html).toContain('href="/facturacion/facturas"')
-    expect(text(html)).toContain('Volver a facturas')
-  })
-
-  it('lo mismo al editar o corregir una factura que no existe', () => {
-    const edit = render('/facturacion/facturas/nope/editar', createElement(EditInvoiceSection, { invoiceId: 'nope' }))
-    const fix = render('/facturacion/facturas/nope/rectificar', createElement(RectifyInvoiceSection, { invoiceId: 'nope' }))
-    expect(text(edit)).toContain('No encontramos esta factura')
-    expect(edit).toContain('href="/facturacion"')
-    expect(text(fix)).toContain('No encontramos esta factura')
-    expect(fix).toContain('href="/facturacion/facturas"')
-  })
 })
 
 describe('formularios de factura', () => {
@@ -306,6 +112,12 @@ describe('formularios de factura', () => {
 })
 
 describe('líneas, impuestos y aviso de corregir', () => {
+  it('editar una factura que no existe lo dice y ofrece volver al inicio', () => {
+    const edit = render('/facturacion/facturas/nope/editar', createElement(EditInvoiceSection, { invoiceId: 'nope' }))
+    expect(text(edit)).toContain('No encontramos esta factura')
+    expect(edit).toContain('href="/facturacion"')
+  })
+
   it('el impuesto lo fijan las reglas según el cliente: no se elige territorio, tipo ni porcentaje', () => {
     const plain = text(render('/facturacion/facturas/ejemplo-15/editar', createElement(EditInvoiceSection, { invoiceId: 'ejemplo-15' })))
     expect(plain).toContain('Añadir del catálogo')
@@ -314,25 +126,6 @@ describe('líneas, impuestos y aviso de corregir', () => {
     expect(plain).not.toContain('Tipo de cliente')
     expect(plain).not.toContain('Tipo de impuesto')
     expect(plain).not.toContain('según el cliente')
-  })
-
-  it('una factura emitida sin corregir avisa de cómo corregirla; con corrección, no', () => {
-    const open = text(render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' })))
-    expect(open).toContain('Factura emitida: no se puede modificar')
-    expect(open).toContain('Si hay algo mal, se corrige emitiendo una factura rectificativa')
-    expect(open).toContain('Corregir la factura')
-    const rectified = text(render('/facturacion/facturas/ejemplo-02', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-02' })))
-    expect(rectified).not.toContain('Si hay algo mal, se corrige')
-    const draft = text(render('/facturacion/facturas/ejemplo-15', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-15' })))
-    expect(draft).not.toContain('Si hay algo mal, se corrige')
-  })
-
-  it('el documento lleva la tabla de líneas, la forma de cobro y la base', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' })))
-    expect(plain).toContain('Cant.')
-    expect(plain).toContain('Cartelería del festival')
-    expect(plain).toContain('Forma de cobro')
-    expect(plain).toContain('Transferencia')
   })
 
   it('el catálogo de productos lista los de ejemplo con su precio y permite crear', () => {
@@ -373,24 +166,13 @@ describe('líneas, impuestos y aviso de corregir', () => {
 
 describe('jerarquía y estados de las pantallas', () => {
   it('el aviso de vista de prueba es una franja de una línea con un fondo tenue, no un recuadro alto', () => {
-    const html = render('/facturacion/panel', createElement(PanelSection))
-    const shell = renderToString(createElement(TooltipProvider, null, createElement(FacturacionShell, null, createElement(PanelSection))))
+    const html = render('/facturacion', createElement(LedgerHome))
+    const shell = renderToString(createElement(TooltipProvider, null, createElement(FacturacionShell, null, createElement(LedgerHome))))
     expect(text(shell)).toContain('Vista de prueba en tu ordenador')
     expect(text(shell)).toContain('Restablecer datos de ejemplo')
     expect(shell).toContain('bg-service-fiscal/10')
     expect(shell).not.toContain('py-3')
     expect(html).toBeTruthy()
-  })
-
-  it('una factura emitida sin corregir explica una sola vez que no se puede modificar', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-06', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-06' })))
-    expect(plain.match(/no se puede modificar/g)?.length).toBe(1)
-  })
-
-  it('una factura ya corregida mantiene el aviso de bloqueo, sin el de corregir', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-02', createElement(InvoiceDetailSection, { invoiceId: 'ejemplo-02' })))
-    expect(plain).toContain('Factura emitida: no se puede modificar')
-    expect(plain).not.toContain('Corregir la factura')
   })
 
   it('al lado del documento: fecha, vencimiento por plazos, forma de cobro y el aviso de guardado automático', () => {
@@ -407,23 +189,6 @@ describe('jerarquía y estados de las pantallas', () => {
     const html = render('/facturacion/clientes', createElement(PartiesSection))
     expect(html).toContain('text-muted-foreground">—</span>')
     expect(text(html)).toContain('0,00 €')
-  })
-})
-
-describe('rectificar', () => {
-  it('una factura emitida muestra el formulario y la vista previa de la corrección', () => {
-    const plain = text(render('/facturacion/facturas/ejemplo-06/rectificar', createElement(RectifyInvoiceSection, { invoiceId: 'ejemplo-06' })))
-    expect(plain).toContain('Corregir la factura F-2026-0003')
-    expect(plain).toContain('Motivo de la corrección')
-    expect(plain).toContain('Emitir corrección')
-    expect(plain).toContain('Así quedará la corrección')
-  })
-
-  it('un borrador o una corrección no se pueden corregir', () => {
-    const draft = text(render('/facturacion/facturas/ejemplo-15/rectificar', createElement(RectifyInvoiceSection, { invoiceId: 'ejemplo-15' })))
-    expect(draft).toContain('no se puede corregir')
-    const rect = text(render('/facturacion/facturas/ejemplo-r1/rectificar', createElement(RectifyInvoiceSection, { invoiceId: 'ejemplo-r1' })))
-    expect(rect).toContain('no se puede corregir')
   })
 })
 
@@ -477,7 +242,7 @@ describe('clientes', () => {
   })
 })
 
-describe('datos fiscales y panel', () => {
+describe('datos fiscales y avisos del inicio', () => {
   const ODOO_ISSUER: Issuer = {
     name: 'Mar Betancor Díaz',
     taxId: '12345678Z',
@@ -489,66 +254,35 @@ describe('datos fiscales y panel', () => {
     phone: '',
   }
 
+  const home = (issuer: Issuer | null = null) => render('/facturacion', createElement(LedgerHome), '', issuer)
+
   it('Facturación ya no tiene pantalla de datos fiscales: son los del perfil', () => {
-    const shell = render('/facturacion/panel', createElement(PanelSection))
-    expect(shell).not.toContain('/facturacion/configuracion')
-    expect(text(render('/facturacion/panel', createElement(PanelSection), '', ODOO_ISSUER))).not.toContain('Guardar datos fiscales')
+    const html = home(ODOO_ISSUER)
+    expect(html).not.toContain('/facturacion/configuracion')
+    expect(text(html)).not.toContain('Guardar datos fiscales')
   })
 
-  it('si faltan datos fiscales del emisor, el panel manda al perfil a completarlos', () => {
-    const html = render('/facturacion/panel', createElement(PanelSection), '', { ...ODOO_ISSUER, address: '' })
+  it('con todo en orden el inicio no muestra avisos', () => {
+    const html = home(ODOO_ISSUER)
+    expect(html).not.toContain('role="alert"')
+    expect(text(html)).not.toContain('Faltan datos fiscales')
+    expect(text(html)).not.toContain('en la numeración')
+  })
+
+  it('si faltan datos fiscales del emisor, el inicio avisa y manda al perfil a completarlos', () => {
+    const html = home({ ...ODOO_ISSUER, address: '' })
+    expect(html).toContain('role="alert"')
     expect(text(html)).toContain('Faltan datos fiscales del emisor')
     expect(html).toContain('href="/perfil"')
   })
 
-  it('el panel incluye la revisión de las facturas y avisa de lo que no incluye', () => {
-    const plain = text(render('/facturacion/panel', createElement(PanelSection)))
-    expect(plain).toContain('Revisión de tus facturas')
-    expect(plain).toContain('Numeración correlativa, sin saltos ni repetidos')
-    expect(plain).toContain('Datos fiscales del emisor completos')
-    expect(plain).toContain('1 corrección')
-    expect(plain).toContain('1 borrador pendiente de emitir')
-    expect(plain).toContain('No incluye Veri*factu')
-  })
-
-  it('el panel abre con lo pendiente de cobro y las vencidas, junto a la revisión, antes que el gráfico', () => {
-    const plain = text(render('/facturacion/panel', createElement(PanelSection)))
-    expect(plain.indexOf('Pendiente de cobro')).toBeGreaterThanOrEqual(0)
-    expect(plain.indexOf('Facturas vencidas')).toBeGreaterThan(plain.indexOf('Pendiente de cobro'))
-    expect(plain.indexOf('Revisión de tus facturas')).toBeGreaterThan(plain.indexOf('Pendiente de cobro'))
-    expect(plain.indexOf('Facturado por mes')).toBeGreaterThan(plain.indexOf('Revisión de tus facturas'))
-  })
-
-  it('la revisión de las facturas se despliega sola si hay algo que atender y se pliega si todo está bien', () => {
-    const html = render('/facturacion/panel', createElement(PanelSection))
-    expect(html).toMatch(/<details[^>]*open[^>]*>/)
-    expect(text(html)).toContain('Hay algo que revisar')
-  })
-
-  it('el panel no tiene panel de proveedores', () => {
-    const plain = text(render('/facturacion/panel', createElement(PanelSection)))
-    expect(plain).not.toContain('Pendiente de pago')
-    expect(plain).not.toContain('Principales proveedores')
+  it('el editor manda al perfil, no a la antigua configuración, si faltan datos del emisor', () => {
+    const html = render('/facturacion/facturas/nueva', createElement(NewInvoiceSection), '', { ...ODOO_ISSUER, address: '' })
+    expect(html).not.toContain('/facturacion/configuracion')
   })
 })
 
 describe('estados vacíos y carga', () => {
-  const tab = (invoices: typeof SAMPLE_INVOICES, all: typeof SAMPLE_INVOICES) =>
-    text(render('/facturacion/facturas', createElement(InvoicesTab, { invoices: [...invoices], allInvoices: [...all], today: '2026-10-16' })))
-
-  it('sin facturas en el periodo pero con facturas en otros, lo dice y apunta a cambiar el periodo', () => {
-    const plain = tab([], SAMPLE_INVOICES)
-    expect(plain).toContain('Todavía no hay facturas en este periodo')
-    expect(plain).toContain('Tienes facturas en otros periodos')
-    expect(plain).toContain('Nueva factura')
-  })
-
-  it('sin ninguna factura no habla de otros periodos', () => {
-    const plain = tab([], [])
-    expect(plain).toContain('Todavía no hay facturas en este periodo')
-    expect(plain).not.toContain('otros periodos')
-  })
-
   it('hasta que el navegador carga sus datos se ve un esqueleto, no los de ejemplo ni el contenido', () => {
     nav.pathname = '/facturacion/panel'
     const html = renderToString(
@@ -696,7 +430,8 @@ describe('panel lateral de una factura', () => {
     expect(plain).toContain('Corregir')
     expect(plain).toContain('Emitida: no se puede modificar')
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Documento</)
-    expect(html).toContain('href="/facturacion/facturas/ejemplo-14"')
+    expect(plain).toContain('Imprimir o guardar como PDF')
+    expect(html).not.toContain('href="/facturacion/facturas/ejemplo-14"')
   })
 
   it('un borrador: editarlo, sin cobrar ni corregir', () => {
