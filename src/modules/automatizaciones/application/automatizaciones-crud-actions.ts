@@ -239,7 +239,7 @@ export async function createAutomationAction(
 
     const validated = validateCreateAutomationInput(input)
     if (!validated.ok) {
-      return { ok: false, error: 'unknown', message: validated.message }
+      return { ok: false, error: 'invalid_input', message: validated.message }
     }
 
     const data = validated.data
@@ -265,7 +265,7 @@ export async function createAutomationAction(
       if (code === '23505') {
         return {
           ok: false,
-          error: 'unknown',
+          error: 'invalid_input',
           message: 'Ya existe una automatización con ese identificador.',
         }
       }

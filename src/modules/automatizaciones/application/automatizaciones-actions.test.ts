@@ -508,7 +508,7 @@ describe('createAutomationAction / updateAutomationAction validation + duplicate
     expect(insertPortalAutomation).not.toHaveBeenCalled()
   })
 
-  it('createAutomationAction maps a duplicate-slug DB error (23505) to a friendly message with error="unknown"', async () => {
+  it('createAutomationAction maps a duplicate-slug DB error (23505) to a friendly message with error="invalid_input"', async () => {
     getNextAutomationSortOrder.mockResolvedValue(1)
     insertPortalAutomation.mockRejectedValue({ code: '23505' })
 
@@ -516,12 +516,12 @@ describe('createAutomationAction / updateAutomationAction validation + duplicate
 
     expect(result.ok).toBe(false)
     if (!result.ok) {
-      expect(result.error).toBe('unknown')
+      expect(result.error).toBe('invalid_input')
       expect(result.message).toBe('Ya existe una automatización con ese identificador.')
     }
   })
 
-  it('updateAutomationAction maps the SAME duplicate-slug DB error to error="invalid_input" (inconsistent with create, but this is current behavior)', async () => {
+  it('updateAutomationAction maps the SAME duplicate-slug DB error to error="invalid_input" (same as create)', async () => {
     getPortalAutomationById.mockResolvedValue(automation())
     updatePortalAutomationDefinition.mockRejectedValue({ code: '23505' })
 
