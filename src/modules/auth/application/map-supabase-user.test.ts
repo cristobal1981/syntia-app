@@ -36,9 +36,15 @@ describe('mapSupabaseUser (the fallback identity used when no portal `users` row
     expect(result.role).toBe('admin')
   })
 
-  it('never assigns "worker" from metadata alone (worker requires a real colaboradores grant, not just a claimed role)', () => {
+  it('keeps "worker" from metadata: degrading it to client would GRANT more (a client sees everything of the owner; a worker only its granted sections)', () => {
+    // El alta de colaboradores escribe `role: 'worker'` en user_metadata (worker-repository.supabase.ts).
     const result = mapSupabaseUser(authUser({ user_metadata: { role: 'worker' } }))
-    expect(result.role).toBe('client')
+    expect(result.role).toBe('worker')
+  })
+
+  it('uses the same role list as resolve-portal-user (case-insensitive)', () => {
+    expect(mapSupabaseUser(authUser({ user_metadata: { role: 'Worker' } })).role).toBe('worker')
+    expect(mapSupabaseUser(authUser({ user_metadata: { role: 'ADVISOR' } })).role).toBe('advisor')
   })
 
   it('rejects an arbitrary/unknown role string, falling back to client', () => {
