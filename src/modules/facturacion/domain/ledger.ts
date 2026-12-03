@@ -1,7 +1,7 @@
 import { buildPendingSummary } from '@/src/modules/facturacion/domain/dashboard'
-import { addDaysIso } from '@/src/modules/facturacion/domain/dates'
+import { addDaysIso, daysBetweenIso } from '@/src/modules/facturacion/domain/dates'
 import { accountedInvoices } from '@/src/modules/facturacion/domain/invoice-rules'
-import { DEFAULT_PAYMENT_TERM_DAYS, paymentStatus } from '@/src/modules/facturacion/domain/payment-status'
+import { daysOverdue, DEFAULT_PAYMENT_TERM_DAYS, paymentStatus } from '@/src/modules/facturacion/domain/payment-status'
 import { invoiceMatchesQuery, normalizeForSearch } from '@/src/modules/facturacion/domain/search'
 import { isValidTaxId } from '@/src/modules/facturacion/domain/tax-id'
 import type { Invoice, InvoiceDraft } from '@/src/modules/facturacion/domain/types'
@@ -151,4 +151,24 @@ export function duplicateAsDraft(source: Invoice, today: string): InvoiceDraft {
     issuer: null,
     source: 'manual',
   }
+}
+
+/** Lo que dice la columna «Estado» de una fila del inicio. */
+export type LedgerRowStatus =
+  | { kind: 'borrador' | 'correccion' | 'cobrada' }
+  | { kind: 'vencida' | 'vence'; days: number }
+
+export function ledgerRowStatus(invoice: Invoice, today: string): LedgerRowStatus {
+  if (invoice.status === 'borrador') return { kind: 'borrador' }
+  if (invoice.kind === 'rectificativa') return { kind: 'correccion' }
+  const status = paymentStatus(invoice, today)
+  if (status === 'pagada') return { kind: 'cobrada' }
+  if (status === 'vencida') return { kind: 'vencida', days: daysOverdue(invoice, today) }
+  return { kind: 'vence', days: daysBetweenIso(today, invoice.dueDate) }
+}
+
+/** Fecha corta de la lista: `03/12`, o `28/11/25` si no es del año en curso. */
+export function ledgerDate(isoDate: string, today: string): string {
+  const [year, month, day] = isoDate.split('-')
+  return year === today.slice(0, 4) ? `${day}/${month}` : `${day}/${month}/${year.slice(2)}`
 }

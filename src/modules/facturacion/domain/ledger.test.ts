@@ -6,6 +6,8 @@ import {
   draftGaps,
   duplicateAsDraft,
   filterLedger,
+  ledgerDate,
+  ledgerRowStatus,
   recentToDuplicate,
 } from '@/src/modules/facturacion/domain/ledger'
 import { makeInvoice } from '@/src/modules/facturacion/domain/test-fixtures'
@@ -154,5 +156,29 @@ describe('duplicar una reciente', () => {
     expect(copy.lines.map(({ description, quantity, unitPriceCents }) => ({ description, quantity, unitPriceCents }))).toEqual(
       source.lines.map(({ description, quantity, unitPriceCents }) => ({ description, quantity, unitPriceCents }))
     )
+  })
+})
+
+describe('ledgerRowStatus', () => {
+  it('un borrador es borrador, y una corrección, corrección (ni se cobra ni vence)', () => {
+    expect(ledgerRowStatus(draft('b'), today)).toEqual({ kind: 'borrador' })
+    expect(ledgerRowStatus(makeInvoice({ kind: 'rectificativa', dueDate: '2026-01-01' }), today)).toEqual({ kind: 'correccion' })
+  })
+
+  it('cobrada aunque ya hubiera vencido', () => {
+    expect(ledgerRowStatus(issued('x', { dueDate: '2026-11-01', paymentDate: '2026-11-20' }), today)).toEqual({ kind: 'cobrada' })
+  })
+
+  it('vencida con los días que lleva; sin vencer, los días que faltan (0 = hoy)', () => {
+    expect(ledgerRowStatus(issued('x', { dueDate: '2026-11-30' }), today)).toEqual({ kind: 'vencida', days: 3 })
+    expect(ledgerRowStatus(issued('x', { dueDate: today }), today)).toEqual({ kind: 'vence', days: 0 })
+    expect(ledgerRowStatus(issued('x', { dueDate: '2026-12-31' }), today)).toEqual({ kind: 'vence', days: 28 })
+  })
+})
+
+describe('ledgerDate', () => {
+  it('día y mes en el año en curso; con año si es de otro', () => {
+    expect(ledgerDate('2026-12-03', today)).toBe('03/12')
+    expect(ledgerDate('2025-11-28', today)).toBe('28/11/25')
   })
 })

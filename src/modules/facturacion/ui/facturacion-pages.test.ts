@@ -13,7 +13,9 @@ vi.mock('next/navigation', () => ({
 import type { Issuer } from '@/src/modules/facturacion/domain/issuer'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { FacturacionProvider } from '@/src/modules/facturacion/ui/facturacion-provider'
-import { FacturacionShell, PeriodBar } from '@/src/modules/facturacion/ui/facturacion-shell'
+import { FacturacionTabs, LedgerActions } from '@/src/modules/facturacion/ui/facturacion-header'
+import { FacturacionShell } from '@/src/modules/facturacion/ui/facturacion-shell'
+import { LedgerHome } from '@/src/modules/facturacion/ui/ledger-home'
 import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { SAMPLE_INVOICES } from '@/src/modules/facturacion/domain/sample-invoices'
 import {
@@ -496,68 +498,72 @@ describe('estados vacíos y carga', () => {
   })
 })
 
-describe('filtro de periodo fijo', () => {
-  const bar = (path: string) => render(path, createElement(PeriodBar))
+describe('inicio: el libro de facturas', () => {
+  const home = (search = '') => render('/facturacion', createElement(LedgerHome), search)
+  const pressed = (html: string) => [...html.matchAll(/aria-pressed="true"[^>]*>\s*<span[^>]*>([^<]+)</g)].map((match) => match[1])
 
-  it('Panel y Facturas comparten el mismo filtro, fijo arriba al desplazarse desde md', () => {
-    for (const path of ['/facturacion/panel', '/facturacion/facturas']) {
-      const html = bar(path)
-      expect(html, path).toContain('md:sticky')
-      // Desde md queda por debajo de la esquina cóncava del topbar, sin cubrirla.
-      expect(html, path).toContain('md:top-[calc(var(--radius-xl)-2.5rem)]')
-      expect(html, path).toContain('md:before:left-[var(--radius-xl)]')
-      // El aire sobre y bajo los controles es el mismo: la franja superior aporta el radio, la barra no suma relleno arriba.
-      expect(html, path).toContain('md:pt-0 md:pb-[var(--radius-xl)]')
-      expect(html, path).toContain('md:before:h-[var(--radius-xl)]')
-      expect(html, path).toContain('aria-label="Periodo"')
-      expect(text(html), path).toContain('Año completo')
-      expect(text(html), path).toContain('4T')
+  it('arriba las cifras de hoy, que son botones de filtro; ninguna pulsada sin filtro', () => {
+    const html = home()
+    const plain = text(html)
+    for (const label of ['Pendiente', 'Vencido', 'Borradores', 'Facturado · oct', 'Ingresos 2026']) expect(plain).toContain(label)
+    expect(plain).toContain('4.188,50 €')
+    expect(plain).toContain('3.546,50 €')
+    expect(plain).toContain('−78 % frente a sep')
+    expect(html).toContain('role="group" aria-label="Filtrar por situación"')
+    expect(pressed(html)).toEqual([])
+  })
+
+  it('primero el borrador (al editor) y luego las emitidas (a su ficha), de la más reciente a la más antigua', () => {
+    const html = home()
+    expect(html).toContain('href="/facturacion/facturas/ejemplo-15/editar"')
+    expect(html).toContain('href="/facturacion/facturas/ejemplo-14"')
+    const plain = text(html)
+    expect(plain.indexOf('F-2026-0006')).toBeLessThan(plain.indexOf('F-2026-0001'))
+    expect(plain.indexOf('Borrador')).toBeLessThan(plain.indexOf('F-2026-0006'))
+  })
+
+  it('cada fila dice su estado de cobro con los días', () => {
+    const plain = text(home())
+    expect(plain).toMatch(/Vencida · \d+ días/)
+    expect(plain).toContain('Cobrada')
+    expect(plain).toContain('Corrección')
+  })
+
+  it('?ver=vencidas marca la cifra «Vencido» y deja solo las vencidas, con un botón para quitar el filtro', () => {
+    const html = home('ver=vencidas')
+    expect(pressed(html)).toEqual(['Vencido'])
+    const plain = text(html)
+    expect(plain).toContain('F-2026-0005')
+    expect(plain).toContain('F-2026-0004')
+    expect(plain).not.toContain('F-2026-0006')
+    expect(plain).toContain('Vencidas · Quitar filtro')
+  })
+
+  it('un filtro desconocido en la URL se ignora: se ven todas', () => {
+    const html = home('ver=lo-que-sea')
+    expect(pressed(html)).toEqual([])
+    expect(text(html)).toContain('F-2026-0006')
+  })
+})
+
+describe('cabecera de Facturación', () => {
+  const current = (html: string) => [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)].map((match) => match[0].match(/href="([^"]+)"/)?.[1])
+
+  it('pestañas Facturas, Clientes y Productos; Facturas marcada en el inicio y en una ficha', () => {
+    for (const path of ['/facturacion', '/facturacion/facturas/ejemplo-01']) {
+      const html = render(path, createElement(FacturacionTabs))
+      expect(html, path).toContain('aria-label="Secciones de facturación"')
+      expect(current(html), path).toEqual(['/facturacion'])
+      expect(html, path).toContain('href="/facturacion/clientes"')
+      expect(html, path).toContain('href="/facturacion/productos"')
     }
+    expect(current(render('/facturacion/clientes/nuevo', createElement(FacturacionTabs)))).toEqual(['/facturacion/clientes'])
   })
 
-  it('la barra lleva a la derecha la acción de crear factura, igual en Panel y Facturas', () => {
-    for (const path of ['/facturacion/panel', '/facturacion/facturas']) {
-      const html = bar(path)
-      expect(html, path).toContain('href="/facturacion/facturas/nueva"')
-      expect(text(html), path).toContain('Nueva factura')
-    }
-  })
-
-  it('móvil primero: dos selectores y un «+» sin texto; los chips y el botón con texto solo desde md', () => {
-    const html = bar('/facturacion/facturas')
-    expect(html).toContain('aria-label="Año"')
-    expect(html).toContain('aria-label="Trimestre"')
-    // El selector de trimestre solo existe en móvil; desde md lo sustituyen los chips.
-    expect(html).toMatch(/aria-label="Trimestre"[^>]*md:hidden|md:hidden[^>]*aria-label="Trimestre"/)
-    expect(html).toMatch(/aria-label="Nueva factura"/)
-    expect(html).toContain('hidden md:inline')
-    // Desde md el botón vuelve a la altura normal (h-8); `size-auto` lo dejaba sin altura.
-    expect(html).toContain('md:h-8 md:w-auto')
-    expect(html).not.toContain('md:size-auto')
-    expect(html).toContain('hidden min-w-0 flex-1 items-center gap-2 overflow-x-auto md:flex')
-    expect(html).not.toContain('overflow-x-auto md:overflow')
-  })
-
-  it('el panel no repite la acción dentro de la tarjeta de pendiente', () => {
-    const html = render('/facturacion/panel', createElement(PanelSection))
-    expect(html).not.toContain('href="/facturacion/facturas/nueva"')
-  })
-
-  it('la lista agrupa los filtros de estado y el buscador en una sola fila de herramientas', () => {
-    const html = render('/facturacion/facturas', createElement(InvoicesSection))
-    expect(html).toMatch(/aria-pressed="true"[^]*type="search"/)
-    expect(html).toContain('sm:justify-between')
-  })
-
-  it('Clientes y Productos no tienen filtro de periodo', () => {
-    for (const path of ['/facturacion/clientes', '/facturacion/productos']) {
-      expect(bar(path), path).toBe('')
-    }
-  })
-
-  it('las pantallas de detalle, edición y alta tampoco', () => {
-    for (const path of ['/facturacion/facturas/ejemplo-01', '/facturacion/facturas/nueva', '/facturacion/clientes/nuevo']) {
-      expect(bar(path), path).toBe('')
-    }
+  it('acciones del inicio: nueva factura y duplicar una reciente', () => {
+    const html = render('/facturacion', createElement(LedgerActions))
+    expect(html).toContain('href="/facturacion/facturas/nueva"')
+    expect(text(html)).toContain('Nueva factura')
+    expect(text(html)).toContain('Duplicar una reciente')
   })
 })

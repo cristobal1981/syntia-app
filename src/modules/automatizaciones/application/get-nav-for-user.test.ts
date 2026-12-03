@@ -199,11 +199,11 @@ describe('getNavForUser — facturación (mock local)', () => {
   const facturacionLabels = (items: NavItem[]) =>
     items.filter((item) => item.label === 'Facturación').map((item) => item.label)
 
-  it('en local el titular ve el grupo Facturación justo después de Documentos', async () => {
+  it('en local el titular ve Facturación justo después de Documentos', async () => {
     vi.stubEnv('VERCEL', '')
     const items = await getNavForUser(user({ role: 'client' }))
-    expect(items.map((item) => item.href ?? item.label)).toEqual(['/dashboard', '/documentos', 'Facturación', '/firmas'])
-    expect(items[2].children?.[0].href).toBe('/facturacion/panel')
+    expect(items.map((item) => item.href ?? item.label)).toEqual(['/dashboard', '/documentos', '/facturacion', '/firmas'])
+    expect(items[2]).toMatchObject({ href: '/facturacion' })
   })
 
   it('en Vercel (develop, main o preview) no aparece', async () => {
@@ -231,6 +231,6 @@ describe('getNavForUser — facturación (mock local)', () => {
     vi.stubEnv('VERCEL', '')
     getNavForRole.mockReturnValue([{ label: 'Inicio', href: '/dashboard', implemented: true, icon: 'home' }])
     const items = await getNavForUser(user({ role: 'client' }))
-    expect(items.map((item) => item.href ?? item.label)).toEqual(['/dashboard', 'Facturación'])
+    expect(items.map((item) => item.href ?? item.label)).toEqual(['/dashboard', '/facturacion'])
   })
 })
