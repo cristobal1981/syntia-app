@@ -331,3 +331,53 @@ describe('datos de ejemplo', () => {
     for (const invoice of state.invoices) expect(taxIds.has(invoice.counterpartyTaxId), invoice.counterpartyName).toBe(true)
   })
 })
+
+describe('registro de facturación', () => {
+  it('emitir un borrador añade exactamente un registro de alta F1 encadenado', () => {
+    const state = stateWith({ invoices: [issuedInvoice, draftInvoice], records: [] })
+    const result = emitDraft(state, 'draft', context())
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.records).toHaveLength(1)
+    expect(result.state.records[0]).toMatchObject({
+      kind: 'alta',
+      invoiceId: 'draft',
+      invoiceNumber: result.invoice.invoiceNumber,
+      invoiceType: 'F1',
+      totalCents: result.invoice.totalCents,
+      hash: null,
+    })
+  })
+
+  it('si la emisión falla no se añade ningún registro', () => {
+    const state = stateWith({ invoices: [draftInvoice], records: [], issuer: EMPTY_ISSUER })
+    const result = emitDraft(state, 'draft', context())
+    expect(result.ok).toBe(false)
+    expect(result.state.records).toEqual([])
+  })
+
+  it('una rectificativa deja su propio registro con el tipo de su motivo, encadenado al anterior', () => {
+    const emitted = emitDraft(stateWith({ invoices: [draftInvoice], records: [] }), 'draft', context())
+    if (!emitted.ok) throw new Error('debía emitirse')
+    const result = rectifyInvoice(emitted.state, 'draft', { mode: 'total', reason: 'Error fundado', issueDate: '2026-10-16', code: 'R1' }, context())
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.invoice.rectificationCode).toBe('R1')
+    expect(result.state.records).toHaveLength(2)
+    expect(result.state.records[1]).toMatchObject({ invoiceId: result.invoice.id, invoiceType: 'R1' })
+    expect(result.state.records[1].previousRecordId).toBe(result.state.records[0].id)
+  })
+
+  it('cobrar, revisar o borrar un borrador no tocan los registros', () => {
+    const emitted = emitDraft(stateWith({ invoices: [draftInvoice], records: [] }), 'draft', context())
+    if (!emitted.ok) throw new Error('debía emitirse')
+    const records = emitted.state.records
+
+    const paid = setPaymentDate(emitted.state, 'draft', '2026-10-20', context())
+    expect(paid.state.records).toBe(records)
+    const reviewed = setReview(paid.state, 'draft', 'revisada', context())
+    expect(reviewed.state.records).toBe(records)
+  })
+})

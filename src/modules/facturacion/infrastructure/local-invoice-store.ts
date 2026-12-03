@@ -72,6 +72,7 @@ function parseState(raw: string): InvoicingState | null {
       products: Array.isArray(value.products) ? (value.products as InvoicingState['products']) : [...SAMPLE_PRODUCTS],
       issuer: value.issuer as InvoicingState['issuer'],
       events: value.events as InvoicingState['events'],
+      records: Array.isArray(value.records) ? (value.records as InvoicingState['records']) : [],
     }
   } catch {
     return null

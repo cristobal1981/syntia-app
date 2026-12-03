@@ -401,6 +401,7 @@ export const facturacion = {
         delta_zero: 'La variación no puede ser cero.',
         already_rectified: 'Esta factura ya está corregida por completo.',
         exceeds_original: 'La corrección supera lo facturado.',
+        code: 'Elige un motivo de corrección válido.',
       },
     },
   },

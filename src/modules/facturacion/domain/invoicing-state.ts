@@ -1,6 +1,7 @@
 import { emitInvoice, type EmissionIssue } from '@/src/modules/facturacion/domain/emission'
 import { applyInvoiceChanges, canDeleteInvoice } from '@/src/modules/facturacion/domain/invoice-rules'
 import type { InvoiceEvent, InvoiceEventType } from '@/src/modules/facturacion/domain/invoice-events'
+import { buildIssueRecord, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { DEMO_ISSUER, type Issuer } from '@/src/modules/facturacion/domain/issuer'
 import { validateProduct, SAMPLE_PRODUCTS, type Product } from '@/src/modules/facturacion/domain/products'
 import { canDeleteParty, validateParty, type Party } from '@/src/modules/facturacion/domain/party-directory'
@@ -21,10 +22,12 @@ export type InvoicingState = {
   products: Product[]
   issuer: Issuer
   events: InvoiceEvent[]
+  /** Registro de facturación: solo crece, uno por cada factura emitida. */
+  records: InvoiceRecord[]
 }
 
 export function initialInvoicingState(): InvoicingState {
-  return { invoices: [...SAMPLE_INVOICES], parties: [...SAMPLE_PARTIES], products: [...SAMPLE_PRODUCTS], issuer: DEMO_ISSUER, events: [] }
+  return { invoices: [...SAMPLE_INVOICES], parties: [...SAMPLE_PARTIES], products: [...SAMPLE_PRODUCTS], issuer: DEMO_ISSUER, events: [], records: [] }
 }
 
 /** Dependencias externas (reloj e identificadores) para que las operaciones sean deterministas. */
@@ -148,11 +151,18 @@ export function emitDraft(state: InvoicingState, invoiceId: string, context: Ope
   const result = emitInvoice(draft, state.issuer, state.invoices, context.now)
   if (!result.ok) return { ok: false, error: 'invalid', issues: result.issues, state }
 
+  // La factura y su registro de alta se guardan en la misma operación: o los dos o ninguno.
+  const record = buildIssueRecord(result.invoice, state.records, { id: context.newId(), now: context.now })
+
   return {
     ok: true,
     invoice: result.invoice,
     state: withEvent(
-      { ...state, invoices: state.invoices.map((invoice) => (invoice.id === draft.id ? result.invoice : invoice)) },
+      {
+        ...state,
+        invoices: state.invoices.map((invoice) => (invoice.id === draft.id ? result.invoice : invoice)),
+        records: [...state.records, record],
+      },
       context,
       'expedida',
       draft.id,

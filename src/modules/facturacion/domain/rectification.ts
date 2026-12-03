@@ -1,4 +1,9 @@
 import { computeInvoiceAmounts } from '@/src/modules/facturacion/domain/compute-invoice'
+import {
+  DEFAULT_RECTIFICATION_CODE,
+  isRectificationCode,
+  type RectificationCode,
+} from '@/src/modules/facturacion/domain/rectification-reasons'
 import type { Invoice, InvoiceDraft } from '@/src/modules/facturacion/domain/types'
 
 /** Solo se rectifica una factura ordinaria ya expedida (no una rectificativa ni un borrador). */
@@ -26,12 +31,15 @@ export function netAmountsAfterRectification(original: Invoice, all: Invoice[]) 
   }
 }
 
-export type RectificationInput =
-  | { mode: 'total'; reason: string; issueDate: string }
-  /** `deltaBaseCents`: variación de la base con signo (negativa si se reduce). */
-  | { mode: 'parcial'; reason: string; issueDate: string; deltaBaseCents: number }
+/** `code`: motivo legal tipificado; sin él se toma R4 (resto de causas). */
+type RectificationCommon = { reason: string; issueDate: string; code?: RectificationCode }
 
-export type RectificationIssueCode = 'not_rectifiable' | 'reason' | 'delta_zero' | 'already_rectified' | 'exceeds_original'
+export type RectificationInput =
+  | ({ mode: 'total' } & RectificationCommon)
+  /** `deltaBaseCents`: variación de la base con signo (negativa si se reduce). */
+  | ({ mode: 'parcial'; deltaBaseCents: number } & RectificationCommon)
+
+export type RectificationIssueCode = 'not_rectifiable' | 'reason' | 'code' | 'delta_zero' | 'already_rectified' | 'exceeds_original'
 
 /** Valida la rectificación: motivo, que haya algo que rectificar y que no se rectifique más de lo facturado. */
 export function validateRectification(
@@ -43,6 +51,7 @@ export function validateRectification(
 
   const issues: RectificationIssueCode[] = []
   if (!input.reason.trim()) issues.push('reason')
+  if (input.code !== undefined && !isRectificationCode(input.code)) issues.push('code')
 
   const net = netAmountsAfterRectification(original, all)
   if (net.baseCents === 0) {
@@ -102,6 +111,7 @@ export function buildRectificationDraft(original: Invoice, all: Invoice[], input
     review: 'pendiente',
     rectifies: original.id,
     rectificationReason: input.reason.trim(),
+    rectificationCode: input.code ?? DEFAULT_RECTIFICATION_CODE,
     dateReason: '',
     paymentMethod: original.paymentMethod,
     issuedAt: null,

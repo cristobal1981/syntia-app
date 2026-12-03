@@ -242,6 +242,7 @@ export function draftFromForm(values: InvoiceFormValues, issuer: Issuer, source:
     review: values.review,
     rectifies: null,
     rectificationReason: '',
+    rectificationCode: null,
     issuedAt: null,
     issuer: null,
     source,

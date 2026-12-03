@@ -28,6 +28,7 @@ export function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
     review: 'pendiente',
     rectifies: null,
     rectificationReason: '',
+    rectificationCode: null,
     dateReason: '',
     paymentMethod: 'transferencia',
     issuedAt: '2026-01-10T10:00:00.000Z',
