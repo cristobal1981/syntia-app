@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { ArrowLeft, Lock, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -29,6 +29,7 @@ import {
   validateFormLines,
   validateInvoiceForm,
   withIssueDate,
+  withParty,
   withTrailingBlank,
   type InvoiceFormLine,
   type InvoiceFormValues,
@@ -39,7 +40,7 @@ import { formatIssuerAddress, isIssuerComplete } from '@/src/modules/facturacion
 import { draftGaps } from '@/src/modules/facturacion/domain/ledger'
 import { formatCents, parseAmountToCents } from '@/src/modules/facturacion/domain/money'
 import { formatInvoiceNumber, INVOICE_SERIES, nextSequence } from '@/src/modules/facturacion/domain/numbering'
-import { formatPartyAddress, type Party } from '@/src/modules/facturacion/domain/party-directory'
+import type { Party } from '@/src/modules/facturacion/domain/party-directory'
 import { invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
 import { issuerTaxProfile, resolveTax, type TaxClient } from '@/src/modules/facturacion/domain/tax-rules'
 import { PAYMENT_METHODS, type PaymentMethod } from '@/src/modules/facturacion/domain/types'
@@ -91,6 +92,7 @@ type InvoiceSheetProps = { invoiceId?: string }
  */
 export function InvoiceSheet({ invoiceId }: InvoiceSheetProps) {
   const { allInvoices } = useFacturacion()
+  const searchParams = useSearchParams()
   const existing = invoiceId ? (allInvoices.find((invoice) => invoice.id === invoiceId) ?? null) : null
 
   if (invoiceId && !existing) {
@@ -118,17 +120,19 @@ export function InvoiceSheet({ invoiceId }: InvoiceSheetProps) {
     )
   }
 
-  return <SheetEditor key={existing?.id ?? 'nueva'} initialId={existing?.id ?? null} />
+  return <SheetEditor key={existing?.id ?? 'nueva'} initialId={existing?.id ?? null} initialPartyId={searchParams.get('cliente')} />
 }
 
-function SheetEditor({ initialId }: { initialId: string | null }) {
+function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; initialPartyId: string | null }) {
   const router = useRouter()
   const baseId = useId()
   const { allInvoices, parties, products, issuer, today } = useFacturacion()
   const existing = initialId ? (allInvoices.find((invoice) => invoice.id === initialId) ?? null) : null
 
   const [values, setValues] = useState<InvoiceFormValues>(() => {
-    const initial = existing ? formFromInvoice(existing) : emptyInvoiceForm()
+    // «Nueva factura» desde la ficha de un cliente llega con él ya puesto.
+    const party = existing ? undefined : parties.find((candidate) => candidate.id === initialPartyId)
+    const initial = existing ? formFromInvoice(existing) : party ? withParty(emptyInvoiceForm(), party) : emptyInvoiceForm()
     return { ...initial, lines: withTrailingBlank(initial.lines) }
   })
   const [savedId, setSavedId] = useState<string | null>(initialId)
@@ -220,16 +224,7 @@ function SheetEditor({ initialId }: { initialId: string | null }) {
   }
 
   const pickParty = (party: Party) => {
-    update((current) => ({
-      ...current,
-      counterpartyName: party.name,
-      counterpartyTaxId: party.taxId,
-      counterpartyAddress: formatPartyAddress(party),
-      counterpartyTerritory: party.territory,
-      counterpartyKind: party.kind,
-      // El plazo del cliente, salvo que ya se haya puesto una fecha a mano.
-      dueDate: dueTermOf(current) === 'otra' ? current.dueDate : addDaysIso(current.issueDate, party.paymentTermDays),
-    }))
+    update((current) => withParty(current, party))
     setPicking(false)
     setPreview(null)
   }

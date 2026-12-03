@@ -14,6 +14,7 @@ import {
   sumLinesCents,
 } from '@/src/modules/facturacion/domain/invoice-lines'
 import { isValidIsoDate } from '@/lib/validation'
+import { formatPartyAddress, type Party } from '@/src/modules/facturacion/domain/party-directory'
 import { resolveTax, issuerTaxProfile } from '@/src/modules/facturacion/domain/tax-rules'
 import type { ClientKind, Territory } from '@/src/modules/facturacion/domain/tax-profile'
 import type { Issuer } from '@/src/modules/facturacion/domain/issuer'
@@ -330,4 +331,20 @@ export function withTrailingBlank(lines: readonly InvoiceFormLine[]): InvoiceFor
   if (last && isBlankLine(last)) return [...lines]
   if (lines.length >= MAX_INVOICE_LINES) return [...lines]
   return [...lines, emptyFormLine()]
+}
+
+/**
+ * Pone un cliente del directorio en la factura: sus datos, su perfil fiscal y su plazo de pago
+ * (salvo que el vencimiento ya se haya puesto a mano).
+ */
+export function withParty(values: InvoiceFormValues, party: Party): InvoiceFormValues {
+  return {
+    ...values,
+    counterpartyName: party.name,
+    counterpartyTaxId: party.taxId,
+    counterpartyAddress: formatPartyAddress(party),
+    counterpartyTerritory: party.territory,
+    counterpartyKind: party.kind,
+    dueDate: dueTermOf(values) === 'otra' ? values.dueDate : addDaysIso(values.issueDate, party.paymentTermDays),
+  }
 }

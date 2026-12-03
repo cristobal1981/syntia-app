@@ -1,3 +1,7 @@
+import { isAccounted } from '@/src/modules/facturacion/domain/invoice-rules'
+import { normalizeForSearch } from '@/src/modules/facturacion/domain/search'
+import type { Invoice } from '@/src/modules/facturacion/domain/types'
+
 /** Un producto o servicio del catálogo: da el precio inicial de la línea al facturar. */
 export type Product = {
   id: string
@@ -25,3 +29,19 @@ export const SAMPLE_PRODUCTS: readonly Product[] = [
   { id: 'producto-cartel', name: 'Diseño de cartelería', priceCents: 32000 },
   { id: 'producto-hora', name: 'Hora de diseño', priceCents: 4500 },
 ]
+
+export type ProductUsage = { invoices: Invoice[]; lastPriceCents: number | null; lastDate: string | null }
+
+/**
+ * En qué facturas contabilizadas aparece el producto (una línea con su nombre, sin tildes ni
+ * mayúsculas), de la más reciente a la más antigua, y a qué precio se facturó la última vez.
+ */
+export function productUsage(product: Pick<Product, 'name'>, invoices: readonly Invoice[]): ProductUsage {
+  const name = normalizeForSearch(product.name)
+  const lineOf = (invoice: Invoice) => invoice.lines.find((line) => normalizeForSearch(line.description) === name)
+  const used = invoices
+    .filter((invoice) => isAccounted(invoice) && lineOf(invoice) !== undefined)
+    .sort((a, b) => b.issueDate.localeCompare(a.issueDate))
+  const last = used[0]
+  return { invoices: used, lastPriceCents: last ? lineOf(last)!.unitPriceCents : null, lastDate: last ? last.issueDate : null }
+}

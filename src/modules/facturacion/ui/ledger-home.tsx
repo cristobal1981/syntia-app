@@ -2,7 +2,6 @@
 
 import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Search, TrendingDown, TrendingUp } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -23,6 +22,7 @@ import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provide
 import { LedgerStatusPill } from '@/src/modules/facturacion/ui/invoice-badges'
 import { InvoicePanel } from '@/src/modules/facturacion/ui/invoice-panel'
 import { MonthlyChart } from '@/src/modules/facturacion/ui/monthly-chart'
+import { usePanelParam } from '@/src/modules/facturacion/ui/use-panel-param'
 import { PortalFilterChip } from '@/src/modules/portal/ui/portal-filter-chip'
 import { invoiceEditHref } from '@/src/modules/facturacion/domain/sections'
 
@@ -43,30 +43,17 @@ const monthShort = (month: number) => facturacion.monthsShort[(month + 11) % 12]
  * La búsqueda es local: se escribe y se borra al momento.
  */
 function useLedgerUrl() {
-  const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-  const raw = searchParams.get(FILTER_PARAM)
+  const panel = usePanelParam(INVOICE_PARAM)
+  const raw = panel.searchParams.get(FILTER_PARAM)
   const filter: LedgerFilter = isLedgerFilter(raw) ? raw : 'todas'
-  const openInvoiceId = searchParams.get(INVOICE_PARAM)
-
-  function hrefWith(changes: Record<string, string | null>) {
-    const params = new URLSearchParams(searchParams.toString())
-    for (const [key, value] of Object.entries(changes)) {
-      if (value === null) params.delete(key)
-      else params.set(key, value)
-    }
-    const query = params.toString()
-    return query ? `${pathname}?${query}` : pathname
-  }
 
   return {
     filter,
-    setFilter: (next: LedgerFilter) => router.replace(hrefWith({ [FILTER_PARAM]: next === 'todas' ? null : next }), { scroll: false }),
-    openInvoiceId,
-    panelHref: (invoiceId: string) => hrefWith({ [INVOICE_PARAM]: invoiceId }),
-    openInvoice: (invoiceId: string) => router.push(hrefWith({ [INVOICE_PARAM]: invoiceId }), { scroll: false }),
-    closePanel: () => router.replace(hrefWith({ [INVOICE_PARAM]: null }), { scroll: false }),
+    setFilter: (next: LedgerFilter) => panel.replaceWith({ [FILTER_PARAM]: next === 'todas' ? null : next }),
+    openInvoiceId: panel.openId,
+    panelHref: panel.panelHref,
+    openInvoice: panel.open,
+    closePanel: panel.close,
   }
 }
 

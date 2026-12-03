@@ -10,7 +10,6 @@ import { DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SideDrawer } from '@/components/ui/side-drawer'
 import { facturacion } from '@/content/facturacion'
 import { formatIsoDateEs } from '@/lib/format/date'
-import { cn } from '@/lib/utils'
 import { eventsOf } from '@/src/modules/facturacion/domain/invoice-events'
 import { recordTrail, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { formatCents } from '@/src/modules/facturacion/domain/money'
@@ -22,6 +21,7 @@ import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provide
 import { InvoiceActionsMenu, type InvoiceMenuAction } from '@/src/modules/facturacion/ui/invoice-actions-menu'
 import { LedgerStatusPill, Pill } from '@/src/modules/facturacion/ui/invoice-badges'
 import { InvoiceDocument } from '@/src/modules/facturacion/ui/invoice-document'
+import { PanelTabs } from '@/src/modules/facturacion/ui/panel-tabs'
 import { RectifyDialog } from '@/src/modules/facturacion/ui/rectify-dialog'
 
 const copy = facturacion.panel
@@ -156,35 +156,7 @@ export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'docu
         </div>
       </header>
 
-      <div role="tablist" aria-label={copy.tabsLabel} className="flex gap-1 border-b border-border px-4 dark:border-border/60">
-        {TABS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            id={`panel-tab-${value}`}
-            aria-selected={tab === value}
-            aria-controls={`panel-tabpanel-${value}`}
-            onClick={() => setTab(value)}
-            className={cn(
-              'relative cursor-pointer px-3 py-2.5 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
-              'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full',
-              tab === value
-                ? 'font-semibold text-foreground after:bg-secondary dark:after:bg-primary'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {copy.tabs[value]}
-          </button>
-        ))}
-      </div>
-
-      <div
-        role="tabpanel"
-        id={`panel-tabpanel-${tab}`}
-        aria-labelledby={`panel-tab-${tab}`}
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5"
-      >
+      <PanelTabs label={copy.tabsLabel} tabs={TABS} labels={copy.tabs} value={tab} onChange={setTab} idPrefix="panel">
         {tab === 'documento' ? (
           <>
             {isDraft ? (
@@ -210,7 +182,7 @@ export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'docu
         {tab === 'historial' ? <History events={eventsOf(events, invoice.id)} /> : null}
 
         {tab === 'registro' ? <RecordTab records={records} invoiceId={invoice.id} /> : null}
-      </div>
+      </PanelTabs>
 
       {canRectify(invoice) ? (
         <RectifyDialog

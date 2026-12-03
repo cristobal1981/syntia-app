@@ -8,7 +8,6 @@ import { InvoiceSheet } from '@/src/modules/facturacion/ui/invoice-sheet'
 import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { ProductsTab } from '@/src/modules/facturacion/ui/products-tab'
 import { PartiesTab } from '@/src/modules/facturacion/ui/parties-tab'
-import { PartyFormPage } from '@/src/modules/facturacion/ui/party-form-page'
 import { RectifyPage } from '@/src/modules/facturacion/ui/rectify-page'
 
 /** Una vista por ruta: cada una toma lo que necesita del estado compartido del layout. */
@@ -43,16 +42,7 @@ export function RectifyInvoiceSection({ invoiceId }: { invoiceId: string }) {
 }
 
 export function PartiesSection() {
-  const f = useFacturacion()
-  return <PartiesTab parties={f.parties} invoices={f.allInvoices} />
-}
-
-export function NewPartySection() {
-  return <PartyFormPage mode="new" />
-}
-
-export function EditPartySection({ partyId }: { partyId: string }) {
-  return <PartyFormPage key={partyId} mode="edit" partyId={partyId} />
+  return <PartiesTab />
 }
 
 export function ProductsSection() {

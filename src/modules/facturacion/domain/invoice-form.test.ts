@@ -13,6 +13,7 @@ import {
   dueTermOf,
   withIssueDate,
   withTrailingBlank,
+  withParty,
   type InvoiceFormLine,
   type InvoiceFormValues,
 } from '@/src/modules/facturacion/domain/invoice-form'
@@ -381,5 +382,38 @@ describe('editor: plazo de pago y fila en blanco', () => {
     expect(withTrailingBlank([])).toHaveLength(1)
     const full = Array.from({ length: 50 }, (_, index) => line('1', { id: `f${index}` }))
     expect(withTrailingBlank(full)).toHaveLength(50)
+  })
+})
+
+describe('withParty', () => {
+  const client = {
+    ...emptyInvoiceForm(),
+    id: 'c',
+    name: 'Reformas Teide S.L.',
+    taxId: completeCif('B3833333'),
+    address: 'Calle Castillo, 1',
+    postalCode: '38001',
+    city: 'Santa Cruz de Tenerife',
+    province: 'Santa Cruz de Tenerife',
+    email: '',
+    phone: '',
+    territory: 'peninsula' as const,
+    kind: 'autonomo' as const,
+    paymentTermDays: 15,
+    notes: '',
+  }
+
+  it('copia nombre, NIF, domicilio y perfil fiscal, y el vencimiento sigue su plazo', () => {
+    const values = withParty({ ...emptyInvoiceForm(), issueDate: '2026-12-03', dueDate: '' }, client)
+    expect(values.counterpartyName).toBe('Reformas Teide S.L.')
+    expect(values.counterpartyTaxId).toBe(client.taxId)
+    expect(values.counterpartyAddress).toContain('Calle Castillo, 1')
+    expect(values.counterpartyTerritory).toBe('peninsula')
+    expect(values.counterpartyKind).toBe('autonomo')
+    expect(values.dueDate).toBe('2026-12-18')
+  })
+
+  it('un vencimiento puesto a mano se respeta', () => {
+    expect(withParty({ ...emptyInvoiceForm(), issueDate: '2026-12-03', dueDate: '2026-12-20' }, client).dueDate).toBe('2026-12-20')
   })
 })

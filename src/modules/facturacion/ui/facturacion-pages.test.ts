@@ -18,15 +18,18 @@ import { FacturacionShell } from '@/src/modules/facturacion/ui/facturacion-shell
 import { LedgerHome } from '@/src/modules/facturacion/ui/ledger-home'
 import { InvoicePanelContent } from '@/src/modules/facturacion/ui/invoice-panel'
 import { Dialog } from '@/components/ui/dialog'
+import { PartyPanelContent } from '@/src/modules/facturacion/ui/party-panel'
+import { ProductPanelContent } from '@/src/modules/facturacion/ui/product-panel'
+import { SAMPLE_PARTIES } from '@/src/modules/facturacion/domain/sample-parties'
+import { SAMPLE_PRODUCTS } from '@/src/modules/facturacion/domain/products'
+import type { Party } from '@/src/modules/facturacion/domain/party-directory'
 import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { SAMPLE_INVOICES } from '@/src/modules/facturacion/domain/sample-invoices'
 import {
   EditInvoiceSection,
-  EditPartySection,
   InvoiceDetailSection,
   InvoicesSection,
   NewInvoiceSection,
-  NewPartySection,
   PanelSection,
   PartiesSection,
   ProductsSection,
@@ -339,8 +342,30 @@ describe('líneas, impuestos y aviso de corregir', () => {
     expect(plain).toContain('Precio (sin impuestos)')
   })
 
+  it('el catálogo abre cada producto en su panel y enseña su uso', () => {
+    const html = render('/facturacion/productos', createElement(ProductsSection))
+    expect(html).toContain('href="/facturacion/productos?producto=nuevo"')
+    expect(html).toContain('href="/facturacion/productos?producto=producto-hora"')
+    expect(text(html)).toContain('Último precio')
+  })
+
+  it('el panel de un producto: nombre, precio, eliminar y dónde se ha facturado', () => {
+    const product = SAMPLE_PRODUCTS[0]
+    const plain = text(render('/facturacion/productos', createElement(Dialog, { open: true }, createElement(ProductPanelContent, { product, onClose: () => {}, onSwap: () => {} }))))
+    expect(plain).toContain(product.name)
+    expect(plain).toContain('Dónde se ha facturado')
+    expect(plain).toContain('Eliminar')
+  })
+
+  it('el alta de un producto no ofrece eliminar ni uso', () => {
+    const plain = text(render('/facturacion/productos', createElement(Dialog, { open: true }, createElement(ProductPanelContent, { product: null, onClose: () => {}, onSwap: () => {} }))))
+    expect(plain).toContain('Nuevo producto o servicio')
+    expect(plain).not.toContain('Eliminar')
+    expect(plain).not.toContain('Dónde se ha facturado')
+  })
+
   it('el cliente nuevo pide territorio y tipo, con sugerencia por NIF y domicilio', () => {
-    const plain = text(render('/facturacion/clientes/nuevo', createElement(NewPartySection)))
+    const plain = text(partyPanel(null))
     expect(plain).toContain('Territorio fiscal')
     expect(plain).toContain('Tipo de cliente')
   })
@@ -402,13 +427,18 @@ describe('rectificar', () => {
   })
 })
 
+const partyPanel = (party: Party | null, initialTab?: 'datos' | 'facturas') =>
+  render('/facturacion/clientes', createElement(Dialog, { open: true }, createElement(PartyPanelContent, { party, onClose: () => {}, onSwap: () => {}, initialTab })))
+
 describe('clientes', () => {
-  it('el directorio lista los clientes con enlace a su ficha y botones para crear', () => {
+  it('el directorio lista los clientes con enlace a su panel, buscador y botón para crear', () => {
     const html = render('/facturacion/clientes', createElement(PartiesSection))
     expect(text(html)).toContain('Hotel Costa Teguise S.L.')
     expect(text(html)).toContain('Clínica Dental Sonrisa S.L.')
-    expect(html).toContain('href="/facturacion/clientes/nuevo"')
-    expect(html).toMatch(/href="\/facturacion\/clientes\/tercero-\d+"/)
+    expect(text(html)).toContain('Última factura')
+    expect(html).toContain('href="/facturacion/clientes?cliente=nuevo"')
+    expect(html).toMatch(/href="\/facturacion\/clientes\?cliente=tercero-\d+"/)
+    expect(html).toContain('placeholder="Nombre, NIF o ciudad"')
   })
 
   it('un único directorio de clientes, sin proveedores ni columnas de recibido', () => {
@@ -420,24 +450,30 @@ describe('clientes', () => {
     expect((plain.match(/Hotel Costa Teguise S\.L\./g) ?? []).length).toBe(2)
   })
 
-  it('el alta de cliente no sugiere nada con el formulario vacío', () => {
-    const plain = text(render('/facturacion/clientes/nuevo', createElement(NewPartySection)))
+  it('el alta de cliente no sugiere nada con el formulario vacío ni ofrece eliminar', () => {
+    const plain = text(partyPanel(null))
     expect(plain).toContain('Nuevo cliente')
     expect(plain).not.toContain('Puede que ya exista')
+    expect(plain).not.toContain('Eliminar')
   })
 
-  it('la ficha de un cliente con facturas muestra sus cifras, sus facturas y avisa de que no se puede borrar', () => {
-    const html = render('/facturacion/clientes/tercero-1', createElement(EditPartySection, { partyId: 'tercero-1' }))
+  it('el panel de un cliente con facturas: cifras, lo que llevan sus facturas, nueva factura y eliminar bloqueado', () => {
+    const party = SAMPLE_PARTIES.find((candidate) => SAMPLE_INVOICES.some((invoice) => invoice.counterpartyTaxId === candidate.taxId))!
+    const html = partyPanel(party)
     const plain = text(html)
-    expect(plain).toContain('Facturas de este cliente')
+    expect(plain).toContain(party.name)
+    expect(plain).toContain('Sus facturas llevan')
+    expect(plain).toContain('Última factura')
     expect(plain).toContain('no afectan a las facturas ya emitidas')
-    expect(html).toContain('/facturacion/facturas/')
+    expect(html).toContain(`href="/facturacion/facturas/nueva?cliente=${party.id}"`)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*title="No se puede eliminar: tiene facturas."/)
+    expect(html).toMatch(/role="tab"[^>]*>Facturas \(\d+\)</)
   })
 
-  it('un cliente inexistente lo dice y ofrece volver a la lista', () => {
-    const html = render('/facturacion/clientes/zzz', createElement(EditPartySection, { partyId: 'zzz' }))
-    expect(text(html)).toContain('No encontramos este cliente')
-    expect(html).toContain('href="/facturacion/clientes"')
+  it('la pestaña de facturas del cliente abre las emitidas en su panel del inicio', () => {
+    const party = SAMPLE_PARTIES.find((candidate) => SAMPLE_INVOICES.some((invoice) => invoice.counterpartyTaxId === candidate.taxId && invoice.status === 'definitiva'))!
+    const html = partyPanel(party, 'facturas')
+    expect(html).toMatch(/href="\/facturacion\?factura=ejemplo-[\w-]+"/)
   })
 })
 

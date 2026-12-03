@@ -112,6 +112,8 @@ export type PartyWithStats = Party & {
   /** Total facturado al cliente. */
   billedCents: number
   pendingCents: number
+  /** Fecha de su última factura contabilizada; `null` si no tiene. */
+  lastIssueDate: string | null
 }
 
 /** El directorio con lo facturado y lo pendiente de cada cliente (solo facturas contabilizadas). */
@@ -123,6 +125,7 @@ export function partiesWithStats(parties: Party[], invoices: Invoice[]): PartyWi
       invoiceCount: own.length,
       billedCents: own.reduce((sum, invoice) => sum + invoice.totalCents, 0),
       pendingCents: own.filter((invoice) => invoice.kind === 'ordinaria' && !invoice.paymentDate).reduce((sum, invoice) => sum + invoice.totalCents, 0),
+      lastIssueDate: own.reduce<string | null>((latest, invoice) => (latest === null || invoice.issueDate > latest ? invoice.issueDate : latest), null),
     }
   })
 }
@@ -180,4 +183,17 @@ export function searchParties(parties: readonly Party[], invoices: readonly Invo
     .sort((a, b) => a.rank - b.rank || byName(a.party, b.party))
     .slice(0, limit)
     .map((item) => item.party)
+}
+
+/** Las facturas de un cliente (borradores incluidos), de la más reciente a la más antigua. */
+export function invoicesOfParty(party: Pick<Party, 'taxId'>, invoices: readonly Invoice[]): Invoice[] {
+  return invoices
+    .filter((invoice) => references(party, invoice))
+    .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.createdAt.localeCompare(a.createdAt))
+}
+
+/** La lista de clientes filtrada por el buscador: sin texto, tal cual; con texto, todos los que coinciden. */
+export function filterParties<T extends Party>(parties: readonly T[], invoices: readonly Invoice[], query: string): T[] {
+  if (!query.trim()) return [...parties]
+  return searchParties(parties, invoices, query, parties.length) as T[]
 }

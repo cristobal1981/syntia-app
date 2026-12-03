@@ -5,12 +5,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+const { push, replace, nav } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), nav: { search: '' } }))
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/facturacion/facturas/nueva',
   useRouter: () => ({ push, replace, back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(nav.search),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -29,6 +29,7 @@ beforeEach(() => {
   resetInvoicing()
   window.history.replaceState(null, '', '/facturacion/facturas/nueva')
   push.mockReset()
+  nav.search = ''
 })
 
 afterEach(() => cleanup())
@@ -137,5 +138,19 @@ describe('editor de factura', () => {
     await waitFor(() => expect(screen.getByLabelText('Precio de la línea 2').getAttribute('aria-invalid')).toBe('true'))
     expect(push).not.toHaveBeenCalled()
     expect(getInvoicingSnapshot().invoices.some((invoice) => invoice.status === 'definitiva' && invoice.concept.startsWith('Con precio'))).toBe(false)
+  })
+
+  it('desde la ficha de un cliente (?cliente=id) la factura nace con él puesto', () => {
+    const party = getInvoicingSnapshot().parties[0]
+    nav.search = `cliente=${party.id}`
+    renderSheet()
+    expect(screen.getByText(party.name)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Asignar cliente/ })).toBeNull()
+  })
+
+  it('un ?cliente= desconocido se ignora', () => {
+    nav.search = 'cliente=no-existe'
+    renderSheet()
+    expect(screen.getByRole('button', { name: /Asignar cliente/ })).toBeTruthy()
   })
 })

@@ -8,6 +8,8 @@ import {
   partiesFromInvoices,
   partiesWithStats,
   searchParties,
+  invoicesOfParty,
+  filterParties,
   type Party,
 } from '@/src/modules/facturacion/domain/party-directory'
 import { completeCif } from '@/src/modules/facturacion/domain/tax-id'
@@ -121,5 +123,31 @@ describe('searchParties: elegir cliente desde la factura', () => {
 
   it('respeta el límite', () => {
     expect(searchParties(all, [], '', 2)).toHaveLength(2)
+  })
+})
+
+describe('ficha de cliente en panel', () => {
+  const taxId = completeCif('B3500000')
+  const acme = { ...party('a', 'Acme', taxId), city: 'Arrecife' }
+  const old = makeInvoice({ id: 'old', counterpartyTaxId: taxId, issueDate: '2026-01-10' })
+  const recent = makeInvoice({ id: 'new', counterpartyTaxId: taxId, issueDate: '2026-09-01' })
+  const draft = makeInvoice({ id: 'draft', counterpartyTaxId: taxId, status: 'borrador', issueDate: '2026-12-01' })
+  const other = makeInvoice({ id: 'other', counterpartyTaxId: completeCif('B3599999'), issueDate: '2026-10-01' })
+
+  it('sus facturas, de la más reciente a la más antigua, borradores incluidos', () => {
+    expect(invoicesOfParty(acme, [old, other, draft, recent]).map((invoice) => invoice.id)).toEqual(['draft', 'new', 'old'])
+  })
+
+  it('la fecha de su última factura contabilizada (sin borradores)', () => {
+    const [stats] = partiesWithStats([acme], [old, recent, draft])
+    expect(stats.lastIssueDate).toBe('2026-09-01')
+    expect(partiesWithStats([acme], [draft])[0].lastIssueDate).toBeNull()
+  })
+
+  it('filtrar la lista: sin texto, todos en su orden; con texto, los que coinciden, sin límite', () => {
+    const many = Array.from({ length: 12 }, (_, index) => party(`p${index}`, `Cliente ${index}`, completeCif(`B35${String(index).padStart(5, '0')}`)))
+    expect(filterParties(many, [], '')).toEqual(many)
+    expect(filterParties(many, [], 'cliente')).toHaveLength(12)
+    expect(filterParties([acme, ...many], [], 'arrecife')).toEqual([acme])
   })
 })
