@@ -1,3 +1,4 @@
+import { createStateRepository, type InvoicingRepository } from '@/src/modules/facturacion/application/invoicing-repository'
 import { initialInvoicingState, type InvoicingState, type OperationContext } from '@/src/modules/facturacion/domain/invoicing-state'
 import { suggestedTaxProfile, type Party } from '@/src/modules/facturacion/domain/party-directory'
 import { CLIENT_KINDS, clientKindFromTaxId, TERRITORIES, type ClientKind, type Territory } from '@/src/modules/facturacion/domain/tax-profile'
@@ -10,7 +11,7 @@ import { DEFAULT_PAYMENT_METHOD, PAYMENT_METHODS, type Invoice } from '@/src/mod
  * navegador. No hay servidor ni base de datos; sirve para validar la experiencia y
  * las reglas antes de decidir el backend real.
  */
-const STORAGE_KEY = 'syntia:facturacion-mock:v2'
+const STORAGE_KEY = 'syntia:facturacion-mock:v3'
 
 /** El historial solo crece; se conserva lo más reciente para no agotar el almacenamiento. */
 const MAX_EVENTS = 500
@@ -151,3 +152,9 @@ export function resetInvoicing(): void {
   }
   for (const listener of listeners) listener()
 }
+
+/** El repositorio de Facturación sobre este almacén local (mock). */
+export const localInvoicingRepository: InvoicingRepository = createStateRepository(
+  { read: getInvoicingSnapshot, write: persist },
+  () => ({ now: new Date(), newId })
+)

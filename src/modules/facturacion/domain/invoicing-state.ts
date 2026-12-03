@@ -26,8 +26,29 @@ export type InvoicingState = {
   records: InvoiceRecord[]
 }
 
+/** Registros de las emitidas de ejemplo, en el orden en que se emitieron. */
+function sampleRecords(invoices: readonly Invoice[]): InvoiceRecord[] {
+  const issued = invoices
+    .filter((invoice) => invoice.status === 'definitiva' && invoice.issuedAt)
+    .sort((a, b) => a.issuedAt!.localeCompare(b.issuedAt!))
+  return issued.reduce<InvoiceRecord[]>(
+    (records, invoice) => [
+      ...records,
+      buildIssueRecord(invoice, records, { id: `registro-${invoice.id}`, now: new Date(invoice.issuedAt!) }),
+    ],
+    []
+  )
+}
+
 export function initialInvoicingState(): InvoicingState {
-  return { invoices: [...SAMPLE_INVOICES], parties: [...SAMPLE_PARTIES], products: [...SAMPLE_PRODUCTS], issuer: DEMO_ISSUER, events: [], records: [] }
+  return {
+    invoices: [...SAMPLE_INVOICES],
+    parties: [...SAMPLE_PARTIES],
+    products: [...SAMPLE_PRODUCTS],
+    issuer: DEMO_ISSUER,
+    events: [],
+    records: sampleRecords(SAMPLE_INVOICES),
+  }
 }
 
 /** Dependencias externas (reloj e identificadores) para que las operaciones sean deterministas. */

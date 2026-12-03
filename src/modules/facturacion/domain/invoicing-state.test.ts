@@ -294,6 +294,18 @@ describe('terceros y emisor', () => {
 describe('datos de ejemplo', () => {
   const state = initialInvoicingState()
 
+  it('cada emitida de ejemplo tiene un registro, en orden de emisión y encadenados', () => {
+    const issued = state.invoices.filter((invoice) => invoice.status === 'definitiva')
+    expect(state.records).toHaveLength(issued.length)
+    expect(new Set(state.records.map((record) => record.invoiceId))).toEqual(new Set(issued.map((invoice) => invoice.id)))
+
+    state.records.forEach((record, index) => {
+      expect(record.previousRecordId).toBe(index === 0 ? null : state.records[index - 1].id)
+      if (index > 0) expect(record.generatedAt >= state.records[index - 1].generatedAt).toBe(true)
+    })
+    expect(state.records.find((record) => record.invoiceNumber.startsWith('R-'))?.invoiceType).toBe('R4')
+  })
+
   it('las emitidas expedidas están numeradas sin saltos, por serie y año', () => {
     for (const series of ['F', 'R']) {
       const sequences = state.invoices
