@@ -500,17 +500,67 @@ describe('estados vacíos y carga', () => {
 
 describe('inicio: el libro de facturas', () => {
   const home = (search = '') => render('/facturacion', createElement(LedgerHome), search)
-  const pressed = (html: string) => [...html.matchAll(/aria-pressed="true"[^>]*>\s*<span[^>]*>([^<]+)</g)].map((match) => match[1])
+  const pressed = (html: string) =>
+    [...html.matchAll(/<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/g)].map((match) => text(match[1]).trim())
 
-  it('arriba las cifras de hoy, que son botones de filtro; ninguna pulsada sin filtro', () => {
+  const summaryHtml = (html: string) => html.slice(html.indexOf('id="facturas-resumen"'), html.indexOf('id="facturas-lista"'))
+  const summaryOf = (html: string) => text(summaryHtml(html))
+
+  it('sin filtro, «Resumen» general y el chip «Todas»; solo los chips filtran', () => {
     const html = home()
-    const plain = text(html)
-    for (const label of ['Pendiente', 'Vencido', 'Borradores', 'Facturado · oct', 'Ingresos 2026']) expect(plain).toContain(label)
-    expect(plain).toContain('4.188,50 €')
-    expect(plain).toContain('3.546,50 €')
-    expect(plain).toContain('−78 % frente a sep')
-    expect(html).toContain('role="group" aria-label="Filtrar por situación"')
-    expect(pressed(html)).toEqual([])
+    const summary = summaryOf(html)
+    expect(summary).toContain('Resumen')
+    for (const label of ['Pendiente', 'Vencido', 'Borradores', 'Octubre']) expect(summary).toContain(label)
+    expect(summary).toContain('4.188,50 €')
+    expect(summary).toContain('3.546,50 €')
+    expect(summary).toContain('−78 % vs sep')
+    expect(pressed(html)).toEqual(['Todas ( 8 )'])
+    expect(html).toContain('aria-label="Filtrar facturas"')
+    // Las tarjetas solo informan: ningún botón en la franja.
+    expect(summaryHtml(html)).not.toContain('<button')
+  })
+
+  it('cada chip cambia la franja por el detalle de su vista, con el total primero', () => {
+    const pendientes = summaryOf(home('ver=pendientes'))
+    expect(pendientes).toContain('Resumen · Pendientes')
+    for (const label of ['Total pendiente', 'Vence en 7 días', 'Quien más debe', 'Próximo vencimiento']) expect(pendientes).toContain(label)
+    expect(pendientes.indexOf('Total pendiente')).toBeLessThan(pendientes.indexOf('Vence en 7 días'))
+
+    const vencidas = summaryOf(home('ver=vencidas'))
+    for (const label of ['Total vencido', 'La más antigua', 'Retraso medio']) expect(vencidas).toContain(label)
+    expect(vencidas).toContain('3.546,50 €')
+
+    const borradores = summaryOf(home('ver=borradores'))
+    for (const label of ['Importe en borradores', 'Incompletos', 'El más antiguo']) expect(borradores).toContain(label)
+
+    const mes = summaryOf(home('ver=mes'))
+    for (const label of ['Facturado en octubre', 'Cobrado este mes', 'Facturas emitidas', 'IVA/IGIC repercutido', 'IRPF retenido']) {
+      expect(mes).toContain(label)
+    }
+  })
+
+  it('solo en «Este mes» aparece el gráfico del año, interactivo y con vista de tabla', () => {
+    const mes = home('ver=mes')
+    expect(text(mes)).toContain('Facturado por mes')
+    expect(text(mes)).toContain('Ver como tabla')
+    expect(mes).toContain('aria-label="Octubre: Facturado')
+    for (const view of ['', 'ver=pendientes', 'ver=vencidas', 'ver=borradores']) {
+      expect(text(home(view)), view).not.toContain('Facturado por mes')
+    }
+  })
+
+  it('siempre cuatro tarjetas del mismo alto, y un único aviso para lectores de pantalla', () => {
+    for (const view of ['', 'ver=pendientes', 'ver=vencidas', 'ver=borradores', 'ver=mes']) {
+      const html = home(view)
+      expect(html.match(/h-\[6\.5rem\]/g), view).toHaveLength(4)
+      expect(html.match(/aria-live="polite"/g), view).toHaveLength(1)
+    }
+  })
+
+  it('dos tarjetas, la franja y la lista: no una tarjeta por cifra', () => {
+    const html = home()
+    expect(html.match(/rounded-xl border/g)).toHaveLength(2)
+    expect(html).toContain('Facturado cada mes de 2026')
   })
 
   it('primero el borrador (al editor) y luego las emitidas (a su ficha), de la más reciente a la más antigua', () => {
@@ -529,19 +579,18 @@ describe('inicio: el libro de facturas', () => {
     expect(plain).toContain('Corrección')
   })
 
-  it('?ver=vencidas marca la cifra «Vencido» y deja solo las vencidas, con un botón para quitar el filtro', () => {
+  it('?ver=vencidas marca su chip y deja solo las vencidas', () => {
     const html = home('ver=vencidas')
-    expect(pressed(html)).toEqual(['Vencido'])
+    expect(pressed(html)).toEqual(['Vencidas ( 2 )'])
     const plain = text(html)
     expect(plain).toContain('F-2026-0005')
     expect(plain).toContain('F-2026-0004')
     expect(plain).not.toContain('F-2026-0006')
-    expect(plain).toContain('Vencidas · Quitar filtro')
   })
 
   it('un filtro desconocido en la URL se ignora: se ven todas', () => {
     const html = home('ver=lo-que-sea')
-    expect(pressed(html)).toEqual([])
+    expect(pressed(html)).toEqual(['Todas ( 8 )'])
     expect(text(html)).toContain('F-2026-0006')
   })
 })
