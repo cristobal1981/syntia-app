@@ -38,7 +38,7 @@ function baseInMonth(invoices: Invoice[], key: string): number {
     .reduce((total, invoice) => total + invoice.baseCents, 0)
 }
 
-function hasClient(invoice: Invoice): boolean {
+function hasClient(invoice: Pick<Invoice, 'counterpartyName'>): boolean {
   return invoice.counterpartyName.trim() !== ''
 }
 
@@ -86,7 +86,9 @@ export function filterLedger(invoices: Invoice[], filter: LedgerFilter, today: s
   return [...drafts, ...issued]
 }
 
-export function draftGaps(invoice: Invoice): DraftGap[] {
+export function draftGaps(
+  invoice: Pick<Invoice, 'counterpartyName' | 'counterpartyTaxId' | 'counterpartyAddress' | 'concept' | 'baseCents'>
+): DraftGap[] {
   if (!hasClient(invoice)) return ['cliente']
   const gaps: DraftGap[] = []
   if (!isValidTaxId(invoice.counterpartyTaxId)) gaps.push('nif')

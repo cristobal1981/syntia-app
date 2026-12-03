@@ -63,6 +63,40 @@ describe('saveInvoice', () => {
     expect(result.state.events.at(-1)?.type).toBe('modificada')
   })
 
+  it('el guardado automático de un borrador no llena el historial: un apunte por tanda de cambios', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const second = saveInvoice(first.state, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    if (!second.ok) throw new Error('debía guardarse')
+    expect(second.invoice.concept).toBe('Dos')
+    expect(second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(1)
+  })
+
+  it('guardar un borrador sin cambios no anota nada', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const result = saveInvoice(state, draftFromInvoice(draftInvoice), context(), 'draft')
+    expect(result.ok && result.state.events).toEqual(state.events)
+  })
+
+  it('si entre medias hay apuntes de otras facturas, el cambio vuelve a anotarse', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const other = { ...first.state, events: [...first.state.events, { id: 'e', at: '2026-10-16T12:00:00.000Z', invoiceId: 'otra', type: 'cobro' as const, summary: 'x' }] }
+    const second = saveInvoice(other, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    expect(second.ok && second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(2)
+  })
+
+  it('tras otro apunte del borrador, un cambio nuevo vuelve a anotarse', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const other = { ...first.state, events: [...first.state.events, { id: 'e', at: '2026-10-16T12:00:00.000Z', invoiceId: 'draft', type: 'cobro' as const, summary: 'x' }] }
+    const second = saveInvoice(other, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    expect(second.ok && second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(2)
+  })
+
   it('RECHAZA modificar una factura expedida, la deja intacta y anota el intento', () => {
     const state = stateWith({ invoices: [issuedInvoice] })
     const result = saveInvoice(state, { ...draftFromInvoice(issuedInvoice), baseCents: 1, concept: 'Trampa' }, context(), 'issued')

@@ -4,7 +4,7 @@ import { sectionHref, SECTIONS } from '@/src/modules/facturacion/domain/sections
 import { DashboardTab } from '@/src/modules/facturacion/ui/dashboard-tab'
 import { useFacturacion } from '@/src/modules/facturacion/ui/facturacion-provider'
 import { InvoiceDetailPage } from '@/src/modules/facturacion/ui/invoice-detail-page'
-import { InvoiceFormPage } from '@/src/modules/facturacion/ui/invoice-form-page'
+import { InvoiceSheet } from '@/src/modules/facturacion/ui/invoice-sheet'
 import { InvoicesTab } from '@/src/modules/facturacion/ui/invoices-tab'
 import { ProductsTab } from '@/src/modules/facturacion/ui/products-tab'
 import { PartiesTab } from '@/src/modules/facturacion/ui/parties-tab'
@@ -27,7 +27,7 @@ export function InvoicesSection() {
 }
 
 export function NewInvoiceSection() {
-  return <InvoiceFormPage mode="new" />
+  return <InvoiceSheet />
 }
 
 export function InvoiceDetailSection({ invoiceId }: { invoiceId: string }) {
@@ -35,7 +35,7 @@ export function InvoiceDetailSection({ invoiceId }: { invoiceId: string }) {
 }
 
 export function EditInvoiceSection({ invoiceId }: { invoiceId: string }) {
-  return <InvoiceFormPage key={invoiceId} mode="edit" invoiceId={invoiceId} />
+  return <InvoiceSheet key={invoiceId} invoiceId={invoiceId} />
 }
 
 export function RectifyInvoiceSection({ invoiceId }: { invoiceId: string }) {

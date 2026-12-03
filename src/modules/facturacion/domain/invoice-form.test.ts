@@ -6,6 +6,13 @@ import {
   formFromInvoice,
   formLinesBaseCents,
   validateInvoiceForm,
+  validateDraftForm,
+  validateDraftLines,
+  isBlankForm,
+  isBlankLine,
+  dueTermOf,
+  withIssueDate,
+  withTrailingBlank,
   type InvoiceFormLine,
   type InvoiceFormValues,
 } from '@/src/modules/facturacion/domain/invoice-form'
@@ -292,5 +299,87 @@ describe('líneas de la factura', () => {
     const form = formFromInvoice({ ...SAMPLE_INVOICES[0], lines: [] })
     expect(form.lines).toHaveLength(1)
     expect(form.lines[0].description).toBe(SAMPLE_INVOICES[0].concept)
+  })
+})
+
+describe('editor sobre el documento: líneas en blanco y borradores sin cliente', () => {
+  const blank = (id: string): InvoiceFormLine => ({ id, productId: '', description: ' ', quantity: '1', unitPrice: '' })
+
+  it('una línea sin concepto ni precio está en blanco aunque tenga cantidad', () => {
+    expect(isBlankLine(blank('b'))).toBe(true)
+    expect(isBlankLine({ ...blank('b'), description: 'Algo' })).toBe(false)
+    expect(isBlankLine({ ...blank('b'), unitPrice: '10' })).toBe(false)
+  })
+
+  it('las líneas en blanco no cuentan: ni dan error ni llegan al borrador', () => {
+    const values = validForm({ lines: [line('100', { id: 'a' }), blank('b')] })
+    expect(validateInvoiceForm(values)).toEqual({})
+    expect(draftFromForm(values, DEMO_ISSUER).lines.map((item) => item.id)).toEqual(['a'])
+  })
+
+  it('solo líneas en blanco es como no tener líneas', () => {
+    expect(validateInvoiceForm(validForm({ lines: [blank('b')] })).lines).toBe('linesRequired')
+  })
+
+  it('un formulario sin cliente ni líneas escritas está en blanco', () => {
+    expect(isBlankForm(emptyInvoiceForm())).toBe(true)
+    expect(isBlankForm({ ...emptyInvoiceForm(), counterpartyName: 'Ana' })).toBe(false)
+    expect(isBlankForm({ ...emptyInvoiceForm(), lines: [line('', { id: 'a' })] })).toBe(false)
+  })
+
+  it('un borrador se guarda sin cliente, sin precio en una línea y sin motivo de fecha', () => {
+    const values = validForm({
+      counterpartyName: '',
+      counterpartyTaxId: '',
+      dateReason: '',
+      lines: [line('', { id: 'a' }), line('20', { id: 'b', description: '' })],
+    })
+    expect(validateDraftForm(values, '2026-12-03')).toEqual({})
+  })
+
+  it('pero lo escrito mal sí se marca: cantidad, precio, NIF y fechas', () => {
+    expect(validateDraftLines([line('abc', { id: 'a' })])).toEqual({ a: { unitPrice: 'priceInvalid' } })
+    expect(validateDraftLines([line('10', { id: 'a', quantity: '0' })])).toEqual({ a: { quantity: 'quantityInvalid' } })
+    expect(validateDraftLines([line('', { id: 'a' }), blank('b')])).toEqual({})
+    // Un precio a cero es un hueco del borrador, no un error: se pide al emitir.
+    expect(validateDraftLines([line('0', { id: 'a' })])).toEqual({})
+    expect(validateDraftForm(validForm({ lines: [line('abc', { id: 'a' })] })).lines).toBe('linesInvalid')
+    expect(validateDraftForm(validForm({ counterpartyTaxId: '123' })).counterpartyTaxId).toBe('taxIdInvalid')
+    expect(validateDraftForm(validForm({ issueDate: '2026-02-30' })).issueDate).toBe('issueDateInvalid')
+    expect(validateDraftForm(validForm({ dueDate: '2026-05-01' })).dueDate).toBe('dueBeforeIssue')
+  })
+
+  it('los límites siguen valiendo en el borrador', () => {
+    expect(validateDraftForm(validForm({ counterpartyName: 'x'.repeat(121) })).counterpartyName).toBe('tooLong')
+    const many = Array.from({ length: 51 }, (_, index) => line('1', { id: `m${index}` }))
+    expect(validateDraftForm(validForm({ lines: many })).lines).toBe('tooManyLines')
+    expect(validateDraftLines([line('1', { id: 'a', description: 'x'.repeat(301) })]).a).toEqual({ description: 'descriptionTooLong' })
+  })
+})
+
+describe('editor: plazo de pago y fila en blanco', () => {
+  it('el plazo sale del vencimiento; sin vencimiento, 30 días; uno que no encaja es «otra»', () => {
+    expect(dueTermOf({ issueDate: '2026-12-03', dueDate: '' })).toBe(30)
+    expect(dueTermOf({ issueDate: '2026-12-03', dueDate: '2026-12-03' })).toBe(0)
+    expect(dueTermOf({ issueDate: '2026-12-03', dueDate: '2027-01-17' })).toBe(45)
+    expect(dueTermOf({ issueDate: '2026-12-03', dueDate: '2026-12-20' })).toBe('otra')
+    expect(dueTermOf({ issueDate: 'x', dueDate: '2026-12-20' })).toBe('otra')
+  })
+
+  it('al cambiar la fecha, un vencimiento con plazo se mueve con ella y uno a mano se queda', () => {
+    expect(withIssueDate({ issueDate: '2026-12-03', dueDate: '2026-12-18' }, '2026-12-10').dueDate).toBe('2026-12-25')
+    expect(withIssueDate({ issueDate: '2026-12-03', dueDate: '2026-12-20' }, '2026-12-10').dueDate).toBe('2026-12-20')
+    expect(withIssueDate({ issueDate: '2026-12-03', dueDate: '' }, '2026-12-10')).toEqual({ issueDate: '2026-12-10', dueDate: '' })
+  })
+
+  it('siempre queda una fila en blanco al final, sin pasar del máximo', () => {
+    const written = line('10', { id: 'a' })
+    const result = withTrailingBlank([written])
+    expect(result).toHaveLength(2)
+    expect(isBlankLine(result[1])).toBe(true)
+    expect(withTrailingBlank(result)).toHaveLength(2)
+    expect(withTrailingBlank([])).toHaveLength(1)
+    const full = Array.from({ length: 50 }, (_, index) => line('1', { id: `f${index}` }))
+    expect(withTrailingBlank(full)).toHaveLength(50)
   })
 })

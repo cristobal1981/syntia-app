@@ -146,16 +146,18 @@ export function saveInvoice(
     }
   }
 
+  const saved = { ...state, invoices: state.invoices.map((invoice) => (invoice.id === existing.id ? result.invoice : invoice)) }
+  // El editor guarda solo mientras se escribe: sin cambios no se anota nada, y una tanda de
+  // cambios seguidos de un borrador deja un único apunte (el último del historial ya es ese).
+  const unchanged = CONTENT_KEYS.every((key) => JSON.stringify(existing[key]) === JSON.stringify(result.invoice[key]))
+  const lastOwn = state.events.findLast((event) => event.invoiceId === existing.id)
+  const sameBurst = existing.status === 'borrador' && lastOwn?.type === 'modificada' && state.events.at(-1) === lastOwn
+  if (unchanged || sameBurst) return { ok: true, invoice: result.invoice, state: saved }
+
   return {
     ok: true,
     invoice: result.invoice,
-    state: withEvent(
-      { ...state, invoices: state.invoices.map((invoice) => (invoice.id === existing.id ? result.invoice : invoice)) },
-      context,
-      'modificada',
-      existing.id,
-      `Factura ${label(existing)} modificada`
-    ),
+    state: withEvent(saved, context, 'modificada', existing.id, `Factura ${label(existing)} modificada`),
   }
 }
 

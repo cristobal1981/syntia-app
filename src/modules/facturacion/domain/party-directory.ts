@@ -152,3 +152,32 @@ export function partiesFromInvoices(invoices: Invoice[]): Party[] {
   }
   return [...seen.values()]
 }
+
+/**
+ * Clientes para elegir desde la factura. Sin texto, primero los facturados hace menos y luego
+ * el resto por nombre; con texto, los que coinciden en nombre, NIF o ciudad (los que empiezan
+ * así, antes).
+ */
+export function searchParties(parties: readonly Party[], invoices: readonly Invoice[], query: string, limit = 8): Party[] {
+  const byName = (a: Party, b: Party) => a.name.localeCompare(b.name, 'es')
+  const needle = normalizeForSearch(query)
+
+  if (!needle) {
+    const lastBilled = (party: Party) =>
+      invoices.reduce((latest, invoice) => (references(party, invoice) && invoice.issueDate > latest ? invoice.issueDate : latest), '')
+    return [...parties].sort((a, b) => lastBilled(b).localeCompare(lastBilled(a)) || byName(a, b)).slice(0, limit)
+  }
+
+  const rank = (party: Party): number => {
+    const name = normalizeForSearch(party.name)
+    if (name.startsWith(needle)) return 0
+    const fields = [name, normalizeForSearch(party.taxId), normalizeForSearch(party.city)]
+    return fields.some((field) => field.includes(needle)) ? 1 : -1
+  }
+  return parties
+    .map((party) => ({ party, rank: rank(party) }))
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || byName(a.party, b.party))
+    .slice(0, limit)
+    .map((item) => item.party)
+}

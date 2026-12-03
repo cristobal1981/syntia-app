@@ -237,21 +237,44 @@ describe('ficha de una factura', () => {
   it('lo mismo al editar o corregir una factura que no existe', () => {
     const edit = render('/facturacion/facturas/nope/editar', createElement(EditInvoiceSection, { invoiceId: 'nope' }))
     const fix = render('/facturacion/facturas/nope/rectificar', createElement(RectifyInvoiceSection, { invoiceId: 'nope' }))
-    for (const html of [edit, fix]) {
-      expect(text(html)).toContain('No encontramos esta factura')
-      expect(html).toContain('href="/facturacion/facturas"')
-    }
+    expect(text(edit)).toContain('No encontramos esta factura')
+    expect(edit).toContain('href="/facturacion"')
+    expect(text(fix)).toContain('No encontramos esta factura')
+    expect(fix).toContain('href="/facturacion/facturas"')
   })
 })
 
 describe('formularios de factura', () => {
-  it('nueva factura: sin número (lo asigna la emisión), con "Guardar y emitir"', () => {
-    const plain = text(render('/facturacion/facturas/nueva', createElement(NewInvoiceSection)))
+  it('nueva factura: se escribe sobre el documento, el número se asigna al emitir y el cliente puede esperar', () => {
+    const html = render('/facturacion/facturas/nueva', createElement(NewInvoiceSection))
+    const plain = text(html)
     expect(plain).toContain('Nueva factura')
-    expect(plain).toContain('los asigna la aplicación al emitir la factura')
+    expect(plain).toContain('sin guardar')
+    expect(plain).toMatch(/F-\d{4}-\d{4} · se asigna al emitir/)
+    expect(plain).toContain('Asignar cliente')
+    expect(plain).toContain('Puedes hacerlo al final')
     expect(plain).toContain('Guardar borrador')
-    expect(plain).toContain('Guardar y emitir')
     expect(plain).not.toContain('Número de factura')
+    expect(html).toContain('aria-label="Factura en edición"')
+  })
+
+  it('sin cliente no se puede emitir, y lo dice; el impuesto queda «según el cliente» y el total sin cifra', () => {
+    const html = render('/facturacion/facturas/nueva', createElement(NewInvoiceSection))
+    const plain = text(html)
+    expect(plain).toContain('Falta el cliente para emitir')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="[^"]*-emit-hint"[^>]*>Emitir</)
+    expect(plain).toContain('según el cliente')
+    expect(plain).toMatch(/Total\s*—/)
+  })
+
+  it('las líneas son celdas del documento, con una fila en blanco para seguir escribiendo', () => {
+    const html = render('/facturacion/facturas/nueva', createElement(NewInvoiceSection))
+    expect(html).toContain('aria-label="Concepto de la línea 1"')
+    expect(html).toContain('aria-label="Cantidad de la línea 1"')
+    expect(html).toContain('aria-label="Precio de la línea 1"')
+    expect(html).toContain('placeholder="Describe el producto o servicio"')
+    // La fila en blanco no se puede quitar.
+    expect(html).not.toContain('aria-label="Quitar la línea 1"')
   })
 
   it('el formulario no pide tipo, proveedor, parte deducible ni documento adjunto', () => {
@@ -267,30 +290,27 @@ describe('formularios de factura', () => {
     expect(plain).not.toContain('Guardar')
   })
 
-  it('editar un borrador muestra el formulario con sus datos', () => {
+  it('editar un borrador lo retoma sobre el documento, con su cliente y sus líneas', () => {
     const html = render('/facturacion/facturas/ejemplo-15/editar', createElement(EditInvoiceSection, { invoiceId: 'ejemplo-15' }))
-    expect(text(html)).toContain('Editar factura')
+    const plain = text(html)
+    expect(plain).toContain('Borrador')
+    expect(plain).toContain('borrador guardado')
     expect(html).toContain('Diseño de la web corporativa')
+    expect(plain).toContain('Cambiar cliente')
+    expect(plain).not.toContain('Asignar cliente')
+    expect(html).toContain('aria-label="Quitar la línea 1"')
   })
 })
 
 describe('líneas, impuestos y aviso de corregir', () => {
-  it('el formulario pide líneas, no concepto ni base, y enseña el impuesto fijado por las reglas', () => {
-    const plain = text(render('/facturacion/facturas/nueva', createElement(NewInvoiceSection)))
-    expect(plain).toContain('Productos y servicios')
-    expect(plain).toContain('Añadir línea')
+  it('el impuesto lo fijan las reglas según el cliente: no se elige territorio, tipo ni porcentaje', () => {
+    const plain = text(render('/facturacion/facturas/ejemplo-15/editar', createElement(EditInvoiceSection, { invoiceId: 'ejemplo-15' })))
     expect(plain).toContain('Añadir del catálogo')
-    expect(plain).toContain('Territorio del cliente')
-    expect(plain).toContain('Tipo de cliente')
-    expect(plain).toContain('IGIC (7 %)')
-    expect(plain).toContain('Retención (15 %)')
+    expect(plain).toMatch(/IGIC 7 %|IVA 21 %|Sin impuesto/)
+    expect(plain).not.toContain('Territorio del cliente')
+    expect(plain).not.toContain('Tipo de cliente')
     expect(plain).not.toContain('Tipo de impuesto')
-    expect(plain).not.toContain('Retención de IRPF')
-    expect(plain).not.toContain('Base imponible (€)')
-  })
-
-  it('el formulario ofrece alta rápida de cliente', () => {
-    expect(text(render('/facturacion/facturas/nueva', createElement(NewInvoiceSection)))).toContain('Nuevo cliente')
+    expect(plain).not.toContain('según el cliente')
   })
 
   it('una factura emitida sin corregir avisa de cómo corregirla; con corrección, no', () => {
@@ -348,11 +368,14 @@ describe('jerarquía y estados de las pantallas', () => {
     expect(plain).not.toContain('Corregir la factura')
   })
 
-  it('el formulario de factura lleva las acciones en el resumen, con títulos de sección', () => {
+  it('al lado del documento: fecha, vencimiento por plazos, forma de cobro y el aviso de guardado automático', () => {
     const html = render('/facturacion/facturas/nueva', createElement(NewInvoiceSection))
-    expect(html).toContain('xl:grid-cols-[minmax(0,44rem)_minmax(0,22rem)]')
-    expect(text(html)).toContain('Importes')
-    expect(html).not.toContain('backdrop-blur')
+    const plain = text(html)
+    expect(html).toContain('aria-label="Datos de la factura"')
+    expect(plain).toContain('Vence')
+    expect(html).toMatch(/id="[^"]*-due-term"/)
+    expect(plain).toContain('Forma de cobro')
+    expect(plain).toContain('Se guarda solo mientras escribes')
   })
 
   it('un cliente sin facturas muestra guiones en facturado y pendiente; con facturas, el cero escrito', () => {
