@@ -24,7 +24,9 @@ const {
   getFreshPendingSignaturesSnapshotSafe,
   getCachedUnreadChatterCandidates,
   getFreshUnreadChatterCandidates,
-  isSnapshotLoadedWithin,
+  getRecentOrFreshTramitesSnapshotSafe,
+  getRecentOrFreshObligacionNotificationSnapshotSafe,
+  getRecentOrFreshPendingSignaturesSnapshotSafe,
   tramitesSnapshotCacheTag,
   getOdooModelForRecordKind,
   fetchChatterReadStateForUser,
@@ -57,7 +59,9 @@ const {
   getFreshPendingSignaturesSnapshotSafe: vi.fn(),
   getCachedUnreadChatterCandidates: vi.fn(),
   getFreshUnreadChatterCandidates: vi.fn(),
-  isSnapshotLoadedWithin: vi.fn(),
+  getRecentOrFreshTramitesSnapshotSafe: vi.fn(),
+  getRecentOrFreshObligacionNotificationSnapshotSafe: vi.fn(),
+  getRecentOrFreshPendingSignaturesSnapshotSafe: vi.fn(),
   tramitesSnapshotCacheTag: vi.fn(),
   getOdooModelForRecordKind: vi.fn(),
   fetchChatterReadStateForUser: vi.fn(),
@@ -103,7 +107,9 @@ vi.mock('@/src/modules/portal/infrastructure/cached-client-odoo-access', () => (
   getFreshPendingSignaturesSnapshotSafe,
   getFreshTramitesSnapshotSafe,
   getFreshUnreadChatterCandidates,
-  isSnapshotLoadedWithin,
+  getRecentOrFreshTramitesSnapshotSafe,
+  getRecentOrFreshObligacionNotificationSnapshotSafe,
+  getRecentOrFreshPendingSignaturesSnapshotSafe,
   tramitesSnapshotCacheTag,
 }))
 
@@ -317,9 +323,24 @@ describe('loadClientPortalNotifications — cache vs fresh loader selection', ()
 describe('loadClientPortalNotifications — reutilizar lo recién cargado (primer sondeo tras cargar la página)', () => {
   const MAX_AGE = 20_000
 
-  it('con cache:false y snapshots recientes, los lee por la caché y no vuelve a Odoo; el chatter sigue en fresco', async () => {
+  function recentResults(reused: { tramites: boolean; obligaciones: boolean; firmas: boolean }) {
+    getRecentOrFreshTramitesSnapshotSafe.mockResolvedValue({
+      data: { tasks: [], tickets: [], tagFilterActive: false },
+      reusedRecent: reused.tramites,
+    })
+    getRecentOrFreshObligacionNotificationSnapshotSafe.mockResolvedValue({
+      data: { leaves: [] },
+      reusedRecent: reused.obligaciones,
+    })
+    getRecentOrFreshPendingSignaturesSnapshotSafe.mockResolvedValue({
+      data: { requests: [] },
+      reusedRecent: reused.firmas,
+    })
+  }
+
+  it('con cache:false y reuseRecentSnapshotMs, cada snapshot decide por la caché compartida con ese margen; el chatter sigue en fresco', async () => {
     mergeTramitesList.mockReturnValue([tramiteItem()])
-    isSnapshotLoadedWithin.mockReturnValue(true)
+    recentResults({ tramites: true, obligaciones: true, firmas: true })
 
     await loadClientPortalNotifications({
       partnerId: PARTNER_ID,
@@ -328,66 +349,43 @@ describe('loadClientPortalNotifications — reutilizar lo recién cargado (prime
       reuseRecentSnapshotMs: MAX_AGE,
     })
 
-    expect(isSnapshotLoadedWithin).toHaveBeenCalledWith('tramites', PARTNER_ID, MAX_AGE)
-    expect(isSnapshotLoadedWithin).toHaveBeenCalledWith('obligaciones', PARTNER_ID, MAX_AGE)
-    expect(isSnapshotLoadedWithin).toHaveBeenCalledWith('firmas', PARTNER_ID, MAX_AGE)
-    expect(getCachedTramitesSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID)
-    expect(getCachedObligacionNotificationSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID)
-    expect(getCachedPendingSignaturesSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID)
+    expect(getRecentOrFreshTramitesSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID, MAX_AGE)
+    expect(getRecentOrFreshObligacionNotificationSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID, MAX_AGE)
+    expect(getRecentOrFreshPendingSignaturesSnapshotSafe).toHaveBeenCalledWith(PARTNER_ID, MAX_AGE)
     expect(getFreshTramitesSnapshotSafe).not.toHaveBeenCalled()
     expect(getFreshObligacionNotificationSnapshotSafe).not.toHaveBeenCalled()
     expect(getFreshPendingSignaturesSnapshotSafe).not.toHaveBeenCalled()
+    expect(getCachedTramitesSnapshotSafe).not.toHaveBeenCalled()
     expect(getFreshUnreadChatterCandidates).toHaveBeenCalled()
     expect(getCachedUnreadChatterCandidates).not.toHaveBeenCalled()
   })
 
-  it('cada snapshot decide por separado: el que no es reciente se lee en fresco', async () => {
+  it('sin reuseRecentSnapshotMs no se usa la reutilización: todo en fresco', async () => {
     mergeTramitesList.mockReturnValue([tramiteItem()])
-    isSnapshotLoadedWithin.mockImplementation((name: string) => name === 'tramites')
-
-    await loadClientPortalNotifications({
-      partnerId: PARTNER_ID,
-      actorId: ACTOR_ID,
-      cache: false,
-      reuseRecentSnapshotMs: MAX_AGE,
-    })
-
-    expect(getCachedTramitesSnapshotSafe).toHaveBeenCalled()
-    expect(getFreshTramitesSnapshotSafe).not.toHaveBeenCalled()
-    expect(getFreshObligacionNotificationSnapshotSafe).toHaveBeenCalled()
-    expect(getCachedObligacionNotificationSnapshotSafe).not.toHaveBeenCalled()
-    expect(getFreshPendingSignaturesSnapshotSafe).toHaveBeenCalled()
-    expect(getCachedPendingSignaturesSnapshotSafe).not.toHaveBeenCalled()
-  })
-
-  it('si no consta ninguna carga reciente, lee todo en fresco', async () => {
-    mergeTramitesList.mockReturnValue([tramiteItem()])
-    isSnapshotLoadedWithin.mockReturnValue(false)
-
-    await loadClientPortalNotifications({
-      partnerId: PARTNER_ID,
-      actorId: ACTOR_ID,
-      cache: false,
-      reuseRecentSnapshotMs: MAX_AGE,
-    })
-
-    expect(getFreshTramitesSnapshotSafe).toHaveBeenCalled()
-    expect(getCachedTramitesSnapshotSafe).not.toHaveBeenCalled()
-  })
-
-  it('sin reuseRecentSnapshotMs no se consulta la edad aunque haya cargas recientes', async () => {
-    mergeTramitesList.mockReturnValue([tramiteItem()])
-    isSnapshotLoadedWithin.mockReturnValue(true)
 
     await loadClientPortalNotifications({ partnerId: PARTNER_ID, actorId: ACTOR_ID, cache: false })
 
-    expect(isSnapshotLoadedWithin).not.toHaveBeenCalled()
+    expect(getRecentOrFreshTramitesSnapshotSafe).not.toHaveBeenCalled()
+    expect(getRecentOrFreshObligacionNotificationSnapshotSafe).not.toHaveBeenCalled()
+    expect(getRecentOrFreshPendingSignaturesSnapshotSafe).not.toHaveBeenCalled()
     expect(getFreshTramitesSnapshotSafe).toHaveBeenCalled()
-    expect(getCachedTramitesSnapshotSafe).not.toHaveBeenCalled()
+  })
+
+  it('con cache:true (render) manda la caché: el margen no aplica', async () => {
+    mergeTramitesList.mockReturnValue([tramiteItem()])
+
+    await loadClientPortalNotifications({
+      partnerId: PARTNER_ID,
+      actorId: ACTOR_ID,
+      reuseRecentSnapshotMs: MAX_AGE,
+    })
+
+    expect(getRecentOrFreshTramitesSnapshotSafe).not.toHaveBeenCalled()
+    expect(getCachedTramitesSnapshotSafe).toHaveBeenCalled()
   })
 
   it('reutilizar trámites no expira su caché aunque haya cambios (la página que sigue la encuentra al día)', async () => {
-    isSnapshotLoadedWithin.mockReturnValue(true)
+    recentResults({ tramites: true, obligaciones: false, firmas: false })
     mergeTramitesList.mockReturnValue([tramiteItem()])
     computeRecordWatchDeltas.mockReturnValue({
       notifications: [{ scope: 'tramite', recordId: 1, name: 'x', reason: 'status_change' }],
@@ -405,8 +403,8 @@ describe('loadClientPortalNotifications — reutilizar lo recién cargado (prime
     expect(revalidateTag).not.toHaveBeenCalled()
   })
 
-  it('sin reutilizar y con cambios en trámites, sí expira la caché (control)', async () => {
-    isSnapshotLoadedWithin.mockReturnValue(false)
+  it('si trámites se leyó en fresco (no reciente) y hay cambios, sí expira la caché', async () => {
+    recentResults({ tramites: false, obligaciones: true, firmas: true })
     mergeTramitesList.mockReturnValue([tramiteItem()])
     computeRecordWatchDeltas.mockReturnValue({
       notifications: [{ scope: 'tramite', recordId: 1, name: 'x', reason: 'status_change' }],

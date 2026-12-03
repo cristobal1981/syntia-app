@@ -146,27 +146,21 @@ function forgetRecentClientProjectIdsLoad(partnerId: number): void {
 }
 
 /**
- * Cuándo se ejecutó por última vez, en este proceso, una carga REAL contra Odoo de cada snapshot
- * (`unstable_cache` no dice la edad de lo que devuelve). Sirve para que el primer sondeo tras
- * cargar una página reutilice lo que el render acaba de leer en vez de repetirlo. Si no consta
- * (otra instancia, arranque en frío) se considera que no hay nada reciente y se lee en fresco.
+ * Entrada de la caché compartida con la hora en que se leyó de Odoo, para que CUALQUIER instancia
+ * sepa su edad (la memoria de cada proceso no se comparte en Vercel). Cambiar el formato obliga a
+ * cambiar la versión de la clave: una entrada antigua, sin hora, no se puede leer con este.
  */
-type RecentSnapshotName = 'tramites' | 'obligaciones' | 'firmas'
+type StampedSnapshot<T> = { loadedAt: number; value: T }
+const STAMPED_CACHE_KEY_VERSION = 'stamped-v1'
 
-const snapshotLoadedAt = new Map<string, number>()
-
-function markSnapshotLoaded(name: RecentSnapshotName, partnerId: number, now = Date.now()) {
-  snapshotLoadedAt.set(`${name}:${partnerId}`, now)
-}
-
-export function isSnapshotLoadedWithin(
-  name: RecentSnapshotName,
-  partnerId: number,
-  maxAgeMs: number,
-  now = Date.now()
-): boolean {
-  const loadedAt = snapshotLoadedAt.get(`${name}:${partnerId}`)
-  return loadedAt !== undefined && now - loadedAt <= maxAgeMs
+/**
+ * La hora se toma al empezar la carga: si esta reutiliza una lectura de los últimos 5 s
+ * (`singleFlight`), la entrada parece hasta 5 s más joven de lo que es; con márgenes de 20 s es
+ * aceptable.
+ */
+async function stamp<T>(load: () => Promise<T>): Promise<StampedSnapshot<T>> {
+  const loadedAt = Date.now()
+  return { loadedAt, value: await load() }
 }
 
 const EMPTY_TRAMITES_SNAPSHOT: TramitesSnapshot = {
@@ -294,20 +288,18 @@ async function loadObligacionTaskIndex(partnerId: number): Promise<ObligacionTas
     `obligacion-task-index:${partnerId}`,
     async () => {
       const projectIds = await getCachedClientProjectIds(partnerId)
-      const index = await buildObligacionTaskIndex(projectIds)
-      markSnapshotLoaded('obligaciones', partnerId)
-      return index
+      return buildObligacionTaskIndex(projectIds)
     },
     { reuseForMs: OBLIGACION_TASK_INDEX_RECENT_LOAD_REUSE_MS }
   )
 }
 
-export async function getCachedObligacionTaskIndex(
+function getStampedObligacionTaskIndex(
   partnerId: number
-): Promise<ObligacionTaskIndex> {
+): Promise<StampedSnapshot<ObligacionTaskIndex>> {
   const cached = unstable_cache(
-    () => loadObligacionTaskIndex(partnerId),
-    ['obligacion-task-index', String(partnerId)],
+    () => stamp(() => loadObligacionTaskIndex(partnerId)),
+    ['obligacion-task-index', String(partnerId), STAMPED_CACHE_KEY_VERSION],
     {
       revalidate: OBLIGACION_TASK_INDEX_REVALIDATE_SECONDS,
       tags: [obligacionTaskIndexCacheTag(partnerId)],
@@ -317,24 +309,24 @@ export async function getCachedObligacionTaskIndex(
   return cached()
 }
 
+export async function getCachedObligacionTaskIndex(
+  partnerId: number
+): Promise<ObligacionTaskIndex> {
+  return (await getStampedObligacionTaskIndex(partnerId)).value
+}
+
 async function loadTramitesSnapshot(partnerId: number): Promise<TramitesSnapshot> {
   return singleFlight(
     `tramites-snapshot:${partnerId}`,
-    async () => {
-      const snapshot = await fetchTramitesFromOdoo(partnerId)
-      markSnapshotLoaded('tramites', partnerId)
-      return snapshot
-    },
+    () => fetchTramitesFromOdoo(partnerId),
     { reuseForMs: TRAMITES_RECENT_LOAD_REUSE_MS }
   )
 }
 
-export async function getCachedTramitesSnapshot(
-  partnerId: number
-): Promise<TramitesSnapshot> {
+function getStampedTramitesSnapshot(partnerId: number): Promise<StampedSnapshot<TramitesSnapshot>> {
   const cached = unstable_cache(
-    () => loadTramitesSnapshot(partnerId),
-    ['tramites-snapshot', String(partnerId)],
+    () => stamp(() => loadTramitesSnapshot(partnerId)),
+    ['tramites-snapshot', String(partnerId), STAMPED_CACHE_KEY_VERSION],
     {
       revalidate: TRAMITES_SNAPSHOT_REVALIDATE_SECONDS,
       tags: [tramitesSnapshotCacheTag(partnerId)],
@@ -342,6 +334,12 @@ export async function getCachedTramitesSnapshot(
   )
 
   return cached()
+}
+
+export async function getCachedTramitesSnapshot(
+  partnerId: number
+): Promise<TramitesSnapshot> {
+  return (await getStampedTramitesSnapshot(partnerId)).value
 }
 
 /**
@@ -400,17 +398,16 @@ async function loadPendingSignaturesSnapshot(
 ): Promise<PendingSignaturesSnapshot> {
   return singleFlight(`pending-signatures:${partnerId}`, async () => {
     const requests = await fetchPendingSignaturesFromOdoo(partnerId)
-    markSnapshotLoaded('firmas', partnerId)
     return { requests }
   })
 }
 
-export async function getCachedPendingSignaturesSnapshot(
+function getStampedPendingSignaturesSnapshot(
   partnerId: number
-): Promise<PendingSignaturesSnapshot> {
+): Promise<StampedSnapshot<PendingSignaturesSnapshot>> {
   const cached = unstable_cache(
-    () => loadPendingSignaturesSnapshot(partnerId),
-    ['pending-signatures-snapshot', String(partnerId)],
+    () => stamp(() => loadPendingSignaturesSnapshot(partnerId)),
+    ['pending-signatures-snapshot', String(partnerId), STAMPED_CACHE_KEY_VERSION],
     {
       revalidate: PENDING_SIGNATURES_SNAPSHOT_REVALIDATE_SECONDS,
       tags: [pendingSignaturesSnapshotCacheTag(partnerId)],
@@ -418,6 +415,12 @@ export async function getCachedPendingSignaturesSnapshot(
   )
 
   return cached()
+}
+
+export async function getCachedPendingSignaturesSnapshot(
+  partnerId: number
+): Promise<PendingSignaturesSnapshot> {
+  return (await getStampedPendingSignaturesSnapshot(partnerId)).value
 }
 
 async function loadSignatureHistorySnapshot(
@@ -593,6 +596,69 @@ export async function getFreshPendingSignaturesSnapshotSafe(
     cachedLoader: () => getCachedPendingSignaturesSnapshot(partnerId),
     directLoader: () => loadPendingSignaturesSnapshot(partnerId),
     fallback: EMPTY_PENDING_SIGNATURES_SNAPSHOT,
+  })
+}
+
+export type RecentOrFreshSnapshotResult<T> = CachedOdooSnapshotResult<T> & {
+  /** Se usó la caché compartida porque se leyó de Odoo hace como mucho `maxAgeMs`. */
+  reusedRecent: boolean
+}
+
+/**
+ * Primera comprobación tras cargar una página: si la caché compartida se leyó de Odoo hace como
+ * mucho `maxAgeMs` (lo acaba de pagar el render, en esta instancia o en otra), se usa; si no, o si
+ * leerla falla, lectura fresca. Sin entrada, leerla la llena desde Odoo: esa lectura ya es reciente.
+ */
+async function recentOrFresh<T>(input: {
+  stamped: () => Promise<StampedSnapshot<T>>
+  maxAgeMs: number
+  fresh: () => Promise<CachedOdooSnapshotResult<T>>
+}): Promise<RecentOrFreshSnapshotResult<T>> {
+  try {
+    const entry = await input.stamped()
+    if (Date.now() - entry.loadedAt <= input.maxAgeMs) {
+      return { data: entry.value, reusedRecent: true }
+    }
+  } catch {
+    // Se decide con la lectura fresca, que informa de su propio error.
+  }
+  return { ...(await input.fresh()), reusedRecent: false }
+}
+
+export function getRecentOrFreshTramitesSnapshotSafe(
+  partnerId: number,
+  maxAgeMs: number
+): Promise<RecentOrFreshSnapshotResult<TramitesSnapshot>> {
+  return recentOrFresh({
+    stamped: () => getStampedTramitesSnapshot(partnerId),
+    maxAgeMs,
+    fresh: () => getFreshTramitesSnapshotSafe(partnerId),
+  })
+}
+
+export function getRecentOrFreshObligacionNotificationSnapshotSafe(
+  partnerId: number,
+  maxAgeMs: number
+): Promise<RecentOrFreshSnapshotResult<ObligacionNotificationSnapshot>> {
+  return recentOrFresh({
+    // El snapshot de avisos sale del índice de tareas: su edad es la del índice.
+    stamped: async () => {
+      const entry = await getStampedObligacionTaskIndex(partnerId)
+      return { loadedAt: entry.loadedAt, value: { leaves: withoutAttachmentCount(entry.value.leaves) } }
+    },
+    maxAgeMs,
+    fresh: () => getFreshObligacionNotificationSnapshotSafe(partnerId),
+  })
+}
+
+export function getRecentOrFreshPendingSignaturesSnapshotSafe(
+  partnerId: number,
+  maxAgeMs: number
+): Promise<RecentOrFreshSnapshotResult<PendingSignaturesSnapshot>> {
+  return recentOrFresh({
+    stamped: () => getStampedPendingSignaturesSnapshot(partnerId),
+    maxAgeMs,
+    fresh: () => getFreshPendingSignaturesSnapshotSafe(partnerId),
   })
 }
 
