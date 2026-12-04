@@ -29,6 +29,7 @@ import {
   PortalQuickInvoiceButton,
   PortalQuickInvoiceProvider,
 } from '@/src/modules/portal/ui/portal-quick-invoice-context'
+import { clientShellFeatures } from '@/src/modules/portal/domain/client-shell-features'
 import { PortalInviteProvider } from '@/src/modules/invitations/ui/portal-invite-context'
 import { ViewAsExitLink } from '@/src/modules/auth/ui/view-as-exit-link'
 import { ViewAsLaunchReady } from '@/src/modules/auth/ui/view-as-launch-ready'
@@ -185,16 +186,18 @@ export function PortalShell({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [overlayExpanded])
 
+  const clientFeatures = clientShellFeatures({ role: user.role, viewingAs: Boolean(viewingAs), invitationsEnabled })
+
   return (
     <PortalShortcutOverlayProvider>
     <TooltipProvider>
     <PortalNotificationsProvider enabled={interactive}>
     {/* Por fuera de la guía: esta necesita saber si el botón de factura existe para listar su paso. */}
     <PortalQuickInvoiceProvider enabled={interactive}>
-    <OnboardingChecklistProvider enabled={invitationsEnabled && user.role === 'client' && !viewingAs}>
+    <OnboardingChecklistProvider enabled={clientFeatures.onboardingChecklist}>
     <PortalCreateConsultaProvider enabled={canCreateConsulta}>
     <PortalReportProblemProvider enabled={interactive}>
-    <PortalInviteProvider enabled={user.role === 'client' && !viewingAs}>
+    <PortalInviteProvider enabled={clientFeatures.invite}>
     <PortalRouteLoadingProvider>
     <div className="flex h-dvh flex-col overflow-clip bg-background text-foreground">
       <PortalOfflineBanner />
