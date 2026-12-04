@@ -47,6 +47,11 @@ export type Invoice = {
   sequence: number | null
   /** Fecha de la factura, `YYYY-MM-DD`. */
   issueDate: string
+  /**
+   * Fecha en que se hizo la operación (`YYYY-MM-DD`), solo si es distinta de la de la factura;
+   * vacía si coinciden. Es obligatorio que figure cuando difiere (RD 1619/2012, art. 6.1.i).
+   */
+  operationDate: string
   /** Fecha de vencimiento del pago, `YYYY-MM-DD`. */
   dueDate: string
   counterpartyName: string

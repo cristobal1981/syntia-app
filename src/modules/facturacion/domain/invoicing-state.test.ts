@@ -55,6 +55,22 @@ describe('saveInvoice', () => {
     expect(result.state.events.map((event) => event.type)).toEqual(['creada'])
   })
 
+  it('al modificar un borrador se guardan también la forma de cobro, el motivo de la fecha y la fecha de la operación', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const draft = {
+      ...draftFromInvoice(draftInvoice),
+      paymentMethod: 'tarjeta' as const,
+      dateReason: 'Trabajo entregado la semana pasada',
+      operationDate: '2026-10-02',
+    }
+    const result = saveInvoice(state, draft, context(), 'draft')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.invoice).toMatchObject({ paymentMethod: 'tarjeta', dateReason: 'Trabajo entregado la semana pasada', operationDate: '2026-10-02' })
+    expect(result.state.events.map((event) => event.type)).toEqual(['modificada'])
+  })
+
   it('modifica un borrador', () => {
     const state = stateWith({ invoices: [draftInvoice] })
     const result = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Otro concepto' }, context(), 'draft')

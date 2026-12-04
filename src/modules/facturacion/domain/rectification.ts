@@ -113,6 +113,7 @@ export function buildRectificationDraft(original: Invoice, all: Invoice[], input
     rectificationReason: input.reason.trim(),
     rectificationCode: input.code ?? DEFAULT_RECTIFICATION_CODE,
     dateReason: '',
+    operationDate: '',
     paymentMethod: original.paymentMethod,
     issuedAt: null,
     issuer: null,

@@ -48,6 +48,8 @@ export type InvoiceFormValues = {
   issueDate: string
   /** Obligatorio si la fecha es anterior a hoy. */
   dateReason: string
+  /** Fecha de la operación si es distinta de la de la factura; vacía si coinciden. */
+  operationDate: string
   /** Vacío: se usa el plazo por defecto (30 días). */
   dueDate: string
   counterpartyName: string
@@ -72,6 +74,7 @@ const MAX_UNIT_PRICE_CENTS = 999_999_999
 export type InvoiceFormErrorKey =
   | 'issueDateInvalid'
   | 'dateReasonRequired'
+  | 'operationDateInvalid'
   | 'dueDateInvalid'
   | 'dueBeforeIssue'
   | 'counterpartyRequired'
@@ -100,6 +103,7 @@ export function emptyInvoiceForm(): InvoiceFormValues {
   return {
     issueDate: localIsoDate(),
     dateReason: '',
+    operationDate: '',
     dueDate: '',
     counterpartyName: '',
     counterpartyTaxId: '',
@@ -122,6 +126,7 @@ export function formFromInvoice(invoice: Invoice): InvoiceFormValues {
   return {
     issueDate: invoice.issueDate,
     dateReason: invoice.dateReason,
+    operationDate: invoice.operationDate,
     dueDate: invoice.dueDate,
     counterpartyName: invoice.counterpartyName,
     counterpartyTaxId: invoice.counterpartyTaxId,
@@ -221,6 +226,7 @@ export function validateInvoiceForm(
   if (!isValidIsoDate(values.issueDate)) errors.issueDate = 'issueDateInvalid'
   else if (values.issueDate < today && !values.dateReason.trim()) errors.dateReason = 'dateReasonRequired'
   if (values.dateReason.trim().length > MAX_REASON_LENGTH) errors.dateReason = 'tooLong'
+  if (values.operationDate && !isValidIsoDate(values.operationDate)) errors.operationDate = 'operationDateInvalid'
   if (values.dueDate) {
     if (!isValidIsoDate(values.dueDate)) errors.dueDate = 'dueDateInvalid'
     else if (!errors.issueDate && values.dueDate < values.issueDate) errors.dueDate = 'dueBeforeIssue'
@@ -284,6 +290,7 @@ export function draftFromForm(values: InvoiceFormValues, issuer: Issuer, source:
     sequence: null,
     issueDate: values.issueDate,
     dateReason: values.issueDate < localIsoDate() ? values.dateReason.trim() : '',
+    operationDate: values.operationDate && values.operationDate !== values.issueDate ? values.operationDate : '',
     dueDate: values.dueDate || addDaysIso(values.issueDate, DEFAULT_PAYMENT_TERM_DAYS),
     counterpartyName: values.counterpartyName.trim(),
     counterpartyTaxId: normalizeTaxId(values.counterpartyTaxId),

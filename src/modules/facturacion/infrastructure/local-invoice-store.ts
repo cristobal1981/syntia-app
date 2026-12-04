@@ -44,6 +44,7 @@ function withNewerFields(invoice: Invoice): Invoice {
     taxNote: typeof stored.taxNote === 'string' ? stored.taxNote : '',
     lines: Array.isArray(stored.lines) && stored.lines.length > 0 ? stored.lines : linesFromLegacy(invoice),
     dateReason: typeof stored.dateReason === 'string' ? stored.dateReason : '',
+    operationDate: typeof stored.operationDate === 'string' ? stored.operationDate : '',
     paymentMethod:
       stored.paymentMethod && PAYMENT_METHODS.includes(stored.paymentMethod) ? stored.paymentMethod : DEFAULT_PAYMENT_METHOD,
   }

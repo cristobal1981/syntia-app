@@ -64,3 +64,39 @@ describe('imprimir una factura emitida', () => {
     expect(document.title).toBe('Syntia')
   })
 })
+
+describe('la hoja de la factura', () => {
+  it('arriba el número y la fecha; el cobro (forma y vencimiento) va abajo, junto al total', () => {
+    renderPanel('ejemplo-17')
+    const sheet = screen.getByRole('article', { name: 'F-2026-0008' })
+    const header = sheet.querySelector('header')!
+    expect(header.textContent).toContain('F-2026-0008')
+    expect(header.textContent).toContain('24 de noviembre de 2026')
+    expect(header.textContent).not.toContain('Vencimiento')
+    expect(header.textContent).not.toContain('Transferencia')
+    expect(header.textContent).not.toContain('Fecha de la operación')
+    const terms = screen.getByRole('region', { name: 'Condiciones de cobro' })
+    expect(terms.textContent).toContain('Transferencia')
+    expect(terms.textContent).toContain('24 de diciembre de 2026')
+  })
+
+  it('la fecha de la operación sale arriba solo si es distinta', () => {
+    const state = getInvoicingSnapshot()
+    const invoice = { ...state.invoices.find((candidate) => candidate.id === 'ejemplo-17')!, operationDate: '2026-11-03' }
+    render(
+      createElement(
+        FacturacionProvider,
+        null,
+        createElement(Dialog, { open: true }, createElement(InvoicePanelContent, { invoice, onOpenInvoice: () => {} }))
+      )
+    )
+    const header = screen.getByRole('article', { name: 'F-2026-0008' }).querySelector('header')!
+    expect(header.textContent).toContain('Fecha de la operación')
+    expect(header.textContent).toContain('3 de noviembre de 2026')
+  })
+
+  it('una rectificativa no lleva condiciones de cobro', () => {
+    renderPanel('ejemplo-r1')
+    expect(screen.queryByRole('region', { name: 'Condiciones de cobro' })).toBeNull()
+  })
+})

@@ -112,6 +112,30 @@ describe('fecha de la factura', () => {
   })
 })
 
+describe('fecha de la operación', () => {
+  it('es opcional: vacía por defecto y sin error', () => {
+    expect(emptyInvoiceForm().operationDate).toBe('')
+    expect(validateInvoiceForm(validForm()).operationDate).toBeUndefined()
+  })
+
+  it('si se escribe, tiene que ser una fecha válida (también en borrador)', () => {
+    expect(validateInvoiceForm(validForm({ operationDate: '2026-02-31' })).operationDate).toBe('operationDateInvalid')
+    expect(validateDraftForm(validForm({ operationDate: 'ayer' })).operationDate).toBe('operationDateInvalid')
+    expect(validateInvoiceForm(validForm({ operationDate: '2026-04-30' })).operationDate).toBeUndefined()
+  })
+
+  it('solo se guarda si es distinta de la fecha de la factura', () => {
+    expect(draftFromForm(validForm({ operationDate: '2026-04-30' }), DEMO_ISSUER).operationDate).toBe('2026-04-30')
+    expect(draftFromForm(validForm({ operationDate: '2026-05-07' }), DEMO_ISSUER).operationDate).toBe('')
+    expect(draftFromForm(validForm({ operationDate: '' }), DEMO_ISSUER).operationDate).toBe('')
+  })
+
+  it('se recupera al volver a abrir el borrador', () => {
+    const [sample] = SAMPLE_INVOICES
+    expect(formFromInvoice({ ...sample, operationDate: '2026-01-02' }).operationDate).toBe('2026-01-02')
+  })
+})
+
 describe('forma de cobro', () => {
   it('por defecto transferencia y se conserva en el borrador y al editar', () => {
     expect(emptyInvoiceForm().paymentMethod).toBe('transferencia')

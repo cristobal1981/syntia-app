@@ -75,6 +75,7 @@ function sample(spec: SampleSpec): Invoice {
     rectificationReason: spec.rectificationReason ?? '',
     rectificationCode: kind === 'rectificativa' ? 'R4' : null,
     dateReason: '',
+    operationDate: '',
     paymentMethod: 'transferencia',
     issuedAt: issued ? `${spec.issueDate}T10:00:00.000Z` : null,
     issuer: issued ? DEMO_ISSUER : null,

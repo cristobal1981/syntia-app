@@ -154,6 +154,12 @@ describe('editor de factura', () => {
     expect(screen.getByRole('button', { name: /Asignar cliente/ })).toBeTruthy()
   })
 
+  it('la fecha de la operación de un borrador ya guardado se guarda al escribirla', async () => {
+    renderSheet('ejemplo-15')
+    fireEvent.change(screen.getByLabelText('Fecha de la operación (opcional)'), { target: { value: '2026-10-01' } })
+    await waitFor(() => expect(drafts().find((invoice) => invoice.id === 'ejemplo-15')?.operationDate).toBe('2026-10-01'), { timeout: 3000 })
+  })
+
   it('un borrador sin guardar no ofrece eliminar', () => {
     renderSheet()
     expect(screen.queryByRole('button', { name: 'Eliminar borrador' })).toBeNull()

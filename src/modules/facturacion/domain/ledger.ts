@@ -127,6 +127,7 @@ export function duplicateAsDraft(source: Invoice, today: string): InvoiceDraft {
     issueDate: today,
     dueDate: addDaysIso(today, DEFAULT_PAYMENT_TERM_DAYS),
     dateReason: '',
+    operationDate: '',
     counterpartyName: source.counterpartyName,
     counterpartyTaxId: source.counterpartyTaxId,
     counterpartyAddress: source.counterpartyAddress,

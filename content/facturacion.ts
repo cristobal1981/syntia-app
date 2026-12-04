@@ -126,6 +126,8 @@ export const facturacion = {
     side: {
       label: 'Datos de la factura',
       date: 'Fecha',
+      operationDate: 'Fecha de la operación (opcional)',
+      operationDateHint: 'Solo si el trabajo o la entrega fue otro día: entonces tiene que constar en la factura.',
       due: 'Vence',
       termOption: (days: number, date: string) => (days === 0 ? `Al contado · ${date}` : `A ${days} días · ${date}`),
       customDue: 'Otra fecha',
@@ -413,6 +415,7 @@ export const facturacion = {
     errors: {
       issueDateInvalid: 'Indica una fecha válida.',
       dateReasonRequired: 'Indica el motivo de usar una fecha anterior a hoy.',
+      operationDateInvalid: 'Indica una fecha válida.',
       dueDateInvalid: 'Indica una fecha válida.',
       dueBeforeIssue: 'No puede ser anterior a la fecha de la factura.',
       counterpartyRequired: 'Este dato es obligatorio.',
@@ -634,7 +637,9 @@ export const facturacion = {
     rectificativa: 'FACTURA RECTIFICATIVA',
     draft: 'BORRADOR',
     number: 'Número',
-    date: 'Fecha de expedición',
+    date: 'Fecha',
+    operationDate: 'Fecha de la operación',
+    paymentTerms: 'Condiciones de cobro',
     due: 'Vencimiento',
     paymentMethod: 'Forma de cobro',
     from: 'Emisor',

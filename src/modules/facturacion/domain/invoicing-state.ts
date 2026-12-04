@@ -72,6 +72,8 @@ function label(invoice: Invoice): string {
 /** Campos de contenido que puede traer el formulario; el resto del ciclo de vida lo gestionan las operaciones. */
 const CONTENT_KEYS = [
   'issueDate',
+  'dateReason',
+  'operationDate',
   'dueDate',
   'counterpartyName',
   'counterpartyTaxId',
@@ -89,6 +91,7 @@ const CONTENT_KEYS = [
   'withholdingCents',
   'taxNote',
   'totalCents',
+  'paymentMethod',
   'paymentDate',
   'review',
   'source',

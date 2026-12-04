@@ -30,6 +30,7 @@ export function makeInvoice(overrides: Partial<Invoice> = {}): Invoice {
     rectificationReason: '',
     rectificationCode: null,
     dateReason: '',
+    operationDate: '',
     paymentMethod: 'transferencia',
     issuedAt: '2026-01-10T10:00:00.000Z',
     issuer: DEMO_ISSUER,

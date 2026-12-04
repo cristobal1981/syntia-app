@@ -483,6 +483,18 @@ function SheetEditor({ initialId, initialPartyId }: { initialId: string | null; 
               <p className="text-xs text-muted-foreground">{editor.hints.dateReason}</p>
             </div>
           ) : null}
+          <div className="flex flex-col gap-1.5">
+            <TramiteDrawerField
+              id={`${baseId}-operation-date`}
+              name="operationDate"
+              type="date"
+              label={copy.side.operationDate}
+              value={values.operationDate}
+              error={errors.operationDate}
+              onChange={(operationDate) => patch({ operationDate })}
+            />
+            <p className="text-xs text-muted-foreground">{copy.side.operationDateHint}</p>
+          </div>
           <TramiteDrawerSelect
             id={`${baseId}-due-term`}
             name="dueTerm"
