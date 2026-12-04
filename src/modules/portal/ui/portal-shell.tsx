@@ -59,6 +59,8 @@ type PortalShellProps = {
   workerWriteSections?: WorkerSectionHref[]
   /** Staff viendo el portal como este cliente (solo lectura). */
   viewingAs?: { clientName: string }
+  /** «Invitar a alguien» (apagado en producción: `isClientInvitationsEnabled`). */
+  invitationsEnabled?: boolean
   children: React.ReactNode
 }
 
@@ -99,6 +101,7 @@ export function PortalShell({
   navItems: navItemsProp,
   workerWriteSections,
   viewingAs,
+  invitationsEnabled = false,
   children,
 }: PortalShellProps) {
   const pathname = usePathname()
@@ -188,7 +191,7 @@ export function PortalShell({
     <PortalNotificationsProvider enabled={interactive}>
     {/* Por fuera de la guía: esta necesita saber si el botón de factura existe para listar su paso. */}
     <PortalQuickInvoiceProvider enabled={interactive}>
-    <OnboardingChecklistProvider enabled={user.role === 'client' && !viewingAs}>
+    <OnboardingChecklistProvider enabled={invitationsEnabled && user.role === 'client' && !viewingAs}>
     <PortalCreateConsultaProvider enabled={canCreateConsulta}>
     <PortalReportProblemProvider enabled={interactive}>
     <PortalInviteProvider enabled={user.role === 'client' && !viewingAs}>

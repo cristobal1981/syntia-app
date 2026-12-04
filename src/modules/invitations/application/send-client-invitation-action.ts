@@ -3,6 +3,7 @@
 import { checkRateLimit } from '@/lib/rate-limit/check-rate-limit'
 import { getSession } from '@/src/modules/auth/application/get-session'
 import { sendClientInvitationEmail } from '@/src/modules/email/application/send-client-invitation-email'
+import { isClientInvitationsEnabled } from '@/src/modules/invitations/domain/invitations-availability'
 import {
   getRemainingInvitations,
   INVITATION_RATE_LIMIT,
@@ -48,7 +49,7 @@ export async function sendClientInvitationAction(input: {
   email: string
 }): Promise<SendClientInvitationResult> {
   const session = await getSession()
-  if (!session || session.user.role !== 'client') {
+  if (!isClientInvitationsEnabled() || !session || session.user.role !== 'client') {
     return { ok: false, error: 'forbidden' }
   }
 

@@ -40,6 +40,16 @@ describe('getClientInvitationQuotaAction', () => {
     expect(m.count).not.toHaveBeenCalled()
   })
 
+  it('apagada en producción: forbidden sin tocar la base de datos', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production')
+    try {
+      expect(await getClientInvitationQuotaAction()).toEqual({ ok: false, error: 'forbidden' })
+      expect(m.count).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('un fallo de la base de datos es unavailable', async () => {
     m.count.mockRejectedValue(new Error('db down'))
 
