@@ -1,6 +1,5 @@
 import { accountedInvoices } from '@/src/modules/facturacion/domain/invoice-rules'
-import { daysOverdue, paymentStatus } from '@/src/modules/facturacion/domain/payment-status'
-import { yearOf } from '@/src/modules/facturacion/domain/periods'
+import { paymentStatus } from '@/src/modules/facturacion/domain/payment-status'
 import type { Invoice } from '@/src/modules/facturacion/domain/types'
 
 export type MonthlyPoint = { month: number; incomeCents: number }
@@ -13,7 +12,7 @@ export function buildMonthlySeries(invoices: Invoice[], year: number): MonthlyPo
   }))
 
   for (const invoice of accountedInvoices(invoices)) {
-    if (yearOf(invoice.issueDate) !== year) continue
+    if (Number(invoice.issueDate.slice(0, 4)) !== year) continue
     const point = points[Number(invoice.issueDate.slice(5, 7)) - 1]
     point.incomeCents += invoice.baseCents
   }
@@ -46,14 +45,6 @@ export function buildPendingSummary(invoices: Invoice[], today: string): Pending
   }
 
   return summary
-}
-
-/** Facturas vencidas y sin cobrar, de las más atrasadas a las que menos (las correcciones no vencen). */
-export function listOverdueInvoices(invoices: Invoice[], today: string, limit: number): Invoice[] {
-  return accountedInvoices(invoices)
-    .filter((invoice) => invoice.kind === 'ordinaria' && paymentStatus(invoice, today) === 'vencida')
-    .sort((a, b) => daysOverdue(b, today) - daysOverdue(a, today) || a.id.localeCompare(b.id))
-    .slice(0, limit)
 }
 
 /**

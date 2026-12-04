@@ -7,6 +7,11 @@
 -- datos actual esta migración no hace nada (las tablas ya existen tal cual);
 -- solo importa el día que haya que levantar el esquema desde cero.
 --
+-- Corregido el 2026-12-03: las claves a public.users no llevaban su regla de
+-- borrado. Leídas de pg_constraint en producción: cascade en las tablas de
+-- estado del usuario (sin ella, borrar un colaborador fallaría por las filas
+-- de leído que hereda del titular) y restrict en las que registran autoría.
+--
 -- RLS y las políticas de SELECT de la mayoría de estas tablas ya están en
 -- 20261002095806_enable_rls.sql (asumía que las tablas existían): no se
 -- repiten aquí. La excepción es portal_automation_advisor_grants, que en
@@ -30,7 +35,7 @@ create table if not exists public.portal_automations (
 
 create table if not exists public.portal_automation_advisor_grants (
   automation_id uuid not null references public.portal_automations (id),
-  advisor_id uuid not null references public.users (id),
+  advisor_id uuid not null references public.users (id) on delete cascade,
   created_at timestamptz not null default now(),
   primary key (automation_id, advisor_id)
 );
@@ -41,7 +46,7 @@ create index if not exists portal_automation_advisor_grants_advisor_id_idx
 create table if not exists public.portal_automation_runs (
   id uuid primary key default gen_random_uuid(),
   automation_id uuid not null references public.portal_automations (id),
-  triggered_by uuid not null references public.users (id),
+  triggered_by uuid not null references public.users (id) on delete restrict,
   status text not null,
   http_status integer,
   error_message text,
@@ -55,7 +60,7 @@ create index if not exists portal_automation_runs_triggered_by_created_idx
   on public.portal_automation_runs (triggered_by, created_at desc);
 
 create table if not exists public.portal_automation_user_order (
-  user_id uuid not null references public.users (id),
+  user_id uuid not null references public.users (id) on delete cascade,
   automation_id uuid not null references public.portal_automations (id),
   position integer not null,
   updated_at timestamptz not null default now(),
@@ -67,7 +72,7 @@ create index if not exists portal_automation_user_order_user_position_idx
 
 create table if not exists public.chatter_read_state (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references public.users (id),
+  user_id uuid not null references public.users (id) on delete cascade,
   record_kind text not null,
   record_id integer not null,
   last_seen_message_id integer not null default 0,
@@ -79,7 +84,7 @@ create index if not exists chatter_read_state_user_id_idx
   on public.chatter_read_state (user_id);
 
 create table if not exists public.portal_record_watch_state (
-  user_id uuid not null references public.users (id),
+  user_id uuid not null references public.users (id) on delete cascade,
   record_scope text not null,
   record_id integer not null,
   last_state text,
@@ -96,7 +101,7 @@ create index if not exists portal_record_watch_state_user_idx
   on public.portal_record_watch_state (user_id);
 
 create table if not exists public.tramites_list_seen_state (
-  user_id uuid primary key references public.users (id),
+  user_id uuid primary key references public.users (id) on delete cascade,
   open_item_keys text[] not null default '{}'::text[],
   initialized boolean not null default false,
   updated_at timestamptz not null default now()
@@ -134,7 +139,7 @@ create table if not exists public.onboarding_form_access_tokens (
   expires_at timestamptz not null default (now() + interval '14 days'),
   used_at timestamptz,
   revoked_at timestamptz,
-  created_by uuid not null references public.users (id),
+  created_by uuid not null references public.users (id) on delete restrict,
   created_at timestamptz not null default now(),
   resend_email_id text,
   email_sent_at timestamptz,

@@ -112,6 +112,8 @@ export type PartyWithStats = Party & {
   /** Total facturado al cliente. */
   billedCents: number
   pendingCents: number
+  /** Fecha de su última factura contabilizada; `null` si no tiene. */
+  lastIssueDate: string | null
 }
 
 /** El directorio con lo facturado y lo pendiente de cada cliente (solo facturas contabilizadas). */
@@ -123,6 +125,7 @@ export function partiesWithStats(parties: Party[], invoices: Invoice[]): PartyWi
       invoiceCount: own.length,
       billedCents: own.reduce((sum, invoice) => sum + invoice.totalCents, 0),
       pendingCents: own.filter((invoice) => invoice.kind === 'ordinaria' && !invoice.paymentDate).reduce((sum, invoice) => sum + invoice.totalCents, 0),
+      lastIssueDate: own.reduce<string | null>((latest, invoice) => (latest === null || invoice.issueDate > latest ? invoice.issueDate : latest), null),
     }
   })
 }
@@ -151,4 +154,46 @@ export function partiesFromInvoices(invoices: Invoice[]): Party[] {
     })
   }
   return [...seen.values()]
+}
+
+/**
+ * Clientes para elegir desde la factura. Sin texto, primero los facturados hace menos y luego
+ * el resto por nombre; con texto, los que coinciden en nombre, NIF o ciudad (los que empiezan
+ * así, antes).
+ */
+export function searchParties(parties: readonly Party[], invoices: readonly Invoice[], query: string, limit = 8): Party[] {
+  const byName = (a: Party, b: Party) => a.name.localeCompare(b.name, 'es')
+  const needle = normalizeForSearch(query)
+
+  if (!needle) {
+    const lastBilled = (party: Party) =>
+      invoices.reduce((latest, invoice) => (references(party, invoice) && invoice.issueDate > latest ? invoice.issueDate : latest), '')
+    return [...parties].sort((a, b) => lastBilled(b).localeCompare(lastBilled(a)) || byName(a, b)).slice(0, limit)
+  }
+
+  const rank = (party: Party): number => {
+    const name = normalizeForSearch(party.name)
+    if (name.startsWith(needle)) return 0
+    const fields = [name, normalizeForSearch(party.taxId), normalizeForSearch(party.city)]
+    return fields.some((field) => field.includes(needle)) ? 1 : -1
+  }
+  return parties
+    .map((party) => ({ party, rank: rank(party) }))
+    .filter((item) => item.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || byName(a.party, b.party))
+    .slice(0, limit)
+    .map((item) => item.party)
+}
+
+/** Las facturas de un cliente (borradores incluidos), de la más reciente a la más antigua. */
+export function invoicesOfParty(party: Pick<Party, 'taxId'>, invoices: readonly Invoice[]): Invoice[] {
+  return invoices
+    .filter((invoice) => references(party, invoice))
+    .sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.createdAt.localeCompare(a.createdAt))
+}
+
+/** La lista de clientes filtrada por el buscador: sin texto, tal cual; con texto, todos los que coinciden. */
+export function filterParties<T extends Party>(parties: readonly T[], invoices: readonly Invoice[], query: string): T[] {
+  if (!query.trim()) return [...parties]
+  return searchParties(parties, invoices, query, parties.length) as T[]
 }

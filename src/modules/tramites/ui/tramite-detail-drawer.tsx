@@ -55,6 +55,12 @@ import { DocumentPreviewDialog } from '@/src/modules/portal/ui/document-preview/
 import { getParentTramite } from '@/src/modules/tramites/domain/tramites-tree'
 import { buildTramiteDatesLine } from '@/src/modules/tramites/domain/format-tramite-date'
 import { ChatterPanelSkeleton } from '@/src/modules/portal/ui/chatter-skeleton'
+import { BEHIND_KNOWN_MAX_WAIT_MS } from '@/src/modules/portal/domain/chat-behind-known-message'
+import {
+  tramiteHeaderBehind,
+  tramiteHeaderExpectation,
+} from '@/src/modules/tramites/domain/drawer-header-behind-notification'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useSettledValue } from '@/lib/use-settled-value'
 import { TaskStateBadge } from '@/src/modules/tramites/ui/task-state-badge'
 import { TramitePriorityIndicator } from '@/src/modules/tramites/ui/tramite-priority-indicator'
@@ -188,6 +194,29 @@ export function TramiteDetailDrawer({
     return notifications?.getLastSeenMessageId(recordKind, item.id) ?? 0
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, item?.kind])
+
+  // Lo que el aviso con el que se abre ya sabe de la cabecera (estado nuevo, quién lo lleva).
+  // Congelado al abrir, como el de arriba: el ack de abajo retira el aviso de `unread`.
+  const headerExpectation = useMemo(() => {
+    if (!item || !notifications) return {}
+    return tramiteHeaderExpectation(notifications.unread, item)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id, item?.kind])
+  const headerBehind = item
+    ? tramiteHeaderBehind(item, headerExpectation)
+    : { state: false, assignees: false }
+  const headerWaitKey = item ? `${item.kind}:${item.id}` : ''
+  const headerIsBehind = headerBehind.state || headerBehind.assignees
+  // Si la lista no se pone al día en el plazo (refresco lento o caído), se enseña lo que hay.
+  const [headerWaitExpiredKey, setHeaderWaitExpiredKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open || !headerIsBehind) return
+    const timer = setTimeout(() => setHeaderWaitExpiredKey(headerWaitKey), BEHIND_KNOWN_MAX_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [headerIsBehind, headerWaitKey, open])
+  const headerWaitOver = headerWaitExpiredKey === headerWaitKey
+  const statePending = headerBehind.state && !headerWaitOver
+  const assigneesPending = headerBehind.assignees && !headerWaitOver
 
   useEffect(() => {
     if (!open || !item || isSettling) return
@@ -453,18 +482,30 @@ export function TramiteDetailDrawer({
             </p>
           ) : null}
           <DialogDescription asChild>
-            <div className="mt-3 flex flex-col items-start gap-2 group-data-[compact=true]/header:hidden">
+            <div
+              className="mt-3 flex flex-col items-start gap-2 group-data-[compact=true]/header:hidden"
+              aria-busy={statePending || assigneesPending || undefined}
+            >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <TramiteTypeBadge kind={tramite.kind} />
-                  <TaskStateBadge
-                    label={stateBadge.label}
-                    variant={stateBadge.variant}
-                  />
+                  {statePending ? (
+                    // La lista aún trae el estado de antes del aviso: esqueleto hasta que llegue.
+                    <Skeleton className="h-5 w-24 rounded-full" aria-hidden />
+                  ) : (
+                    <TaskStateBadge
+                      label={stateBadge.label}
+                      variant={stateBadge.variant}
+                    />
+                  )}
                 </div>
                 <TramitePriorityIndicator priority={tramite.priority} showLabel />
               </div>
-              <TramiteAssignees assignees={tramite.assignees} />
+              {assigneesPending ? (
+                <Skeleton className="h-5 w-36" aria-hidden />
+              ) : (
+                <TramiteAssignees assignees={tramite.assignees} />
+              )}
             </div>
           </DialogDescription>
         </DialogHeader>

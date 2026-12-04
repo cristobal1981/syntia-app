@@ -55,12 +55,62 @@ describe('saveInvoice', () => {
     expect(result.state.events.map((event) => event.type)).toEqual(['creada'])
   })
 
+  it('al modificar un borrador se guardan también la forma de cobro, el motivo de la fecha y la fecha de la operación', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const draft = {
+      ...draftFromInvoice(draftInvoice),
+      paymentMethod: 'tarjeta' as const,
+      dateReason: 'Trabajo entregado la semana pasada',
+      operationDate: '2026-10-02',
+    }
+    const result = saveInvoice(state, draft, context(), 'draft')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.invoice).toMatchObject({ paymentMethod: 'tarjeta', dateReason: 'Trabajo entregado la semana pasada', operationDate: '2026-10-02' })
+    expect(result.state.events.map((event) => event.type)).toEqual(['modificada'])
+  })
+
   it('modifica un borrador', () => {
     const state = stateWith({ invoices: [draftInvoice] })
     const result = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Otro concepto' }, context(), 'draft')
 
     expect(result.ok && result.invoice.concept).toBe('Otro concepto')
     expect(result.state.events.at(-1)?.type).toBe('modificada')
+  })
+
+  it('el guardado automático de un borrador no llena el historial: un apunte por tanda de cambios', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const second = saveInvoice(first.state, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    if (!second.ok) throw new Error('debía guardarse')
+    expect(second.invoice.concept).toBe('Dos')
+    expect(second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(1)
+  })
+
+  it('guardar un borrador sin cambios no anota nada', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const result = saveInvoice(state, draftFromInvoice(draftInvoice), context(), 'draft')
+    expect(result.ok && result.state.events).toEqual(state.events)
+  })
+
+  it('si entre medias hay apuntes de otras facturas, el cambio vuelve a anotarse', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const other = { ...first.state, events: [...first.state.events, { id: 'e', at: '2026-10-16T12:00:00.000Z', invoiceId: 'otra', type: 'cobro' as const, summary: 'x' }] }
+    const second = saveInvoice(other, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    expect(second.ok && second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(2)
+  })
+
+  it('tras otro apunte del borrador, un cambio nuevo vuelve a anotarse', () => {
+    const state = stateWith({ invoices: [draftInvoice] })
+    const first = saveInvoice(state, { ...draftFromInvoice(draftInvoice), concept: 'Uno' }, context(), 'draft')
+    if (!first.ok) throw new Error('debía guardarse')
+    const other = { ...first.state, events: [...first.state.events, { id: 'e', at: '2026-10-16T12:00:00.000Z', invoiceId: 'draft', type: 'cobro' as const, summary: 'x' }] }
+    const second = saveInvoice(other, { ...draftFromInvoice(first.invoice), concept: 'Dos' }, context(), 'draft')
+    expect(second.ok && second.state.events.filter((event) => event.type === 'modificada')).toHaveLength(2)
   })
 
   it('RECHAZA modificar una factura expedida, la deja intacta y anota el intento', () => {
@@ -294,6 +344,18 @@ describe('terceros y emisor', () => {
 describe('datos de ejemplo', () => {
   const state = initialInvoicingState()
 
+  it('cada emitida de ejemplo tiene un registro, en orden de emisión y encadenados', () => {
+    const issued = state.invoices.filter((invoice) => invoice.status === 'definitiva')
+    expect(state.records).toHaveLength(issued.length)
+    expect(new Set(state.records.map((record) => record.invoiceId))).toEqual(new Set(issued.map((invoice) => invoice.id)))
+
+    state.records.forEach((record, index) => {
+      expect(record.previousRecordId).toBe(index === 0 ? null : state.records[index - 1].id)
+      if (index > 0) expect(record.generatedAt >= state.records[index - 1].generatedAt).toBe(true)
+    })
+    expect(state.records.find((record) => record.invoiceNumber.startsWith('R-'))?.invoiceType).toBe('R4')
+  })
+
   it('las emitidas expedidas están numeradas sin saltos, por serie y año', () => {
     for (const series of ['F', 'R']) {
       const sequences = state.invoices
@@ -328,6 +390,64 @@ describe('datos de ejemplo', () => {
 
   it('cada tercero de las facturas tiene su ficha en el directorio y un NIF válido', () => {
     const taxIds = new Set(state.parties.map((party) => party.taxId))
-    for (const invoice of state.invoices) expect(taxIds.has(invoice.counterpartyTaxId), invoice.counterpartyName).toBe(true)
+    for (const invoice of state.invoices) {
+      // El único sin cliente es un borrador a medias: no tiene ficha porque aún no hay cliente.
+      if (!invoice.counterpartyTaxId) {
+        expect(invoice.status, invoice.id).toBe('borrador')
+        continue
+      }
+      expect(taxIds.has(invoice.counterpartyTaxId), invoice.counterpartyName).toBe(true)
+    }
+    expect(state.invoices.filter((invoice) => !invoice.counterpartyName).map((invoice) => invoice.id)).toEqual(['ejemplo-19'])
+  })
+})
+
+describe('registro de facturación', () => {
+  it('emitir un borrador añade exactamente un registro de alta F1 encadenado', () => {
+    const state = stateWith({ invoices: [issuedInvoice, draftInvoice], records: [] })
+    const result = emitDraft(state, 'draft', context())
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.state.records).toHaveLength(1)
+    expect(result.state.records[0]).toMatchObject({
+      kind: 'alta',
+      invoiceId: 'draft',
+      invoiceNumber: result.invoice.invoiceNumber,
+      invoiceType: 'F1',
+      totalCents: result.invoice.totalCents,
+      hash: null,
+    })
+  })
+
+  it('si la emisión falla no se añade ningún registro', () => {
+    const state = stateWith({ invoices: [draftInvoice], records: [], issuer: EMPTY_ISSUER })
+    const result = emitDraft(state, 'draft', context())
+    expect(result.ok).toBe(false)
+    expect(result.state.records).toEqual([])
+  })
+
+  it('una rectificativa deja su propio registro con el tipo de su motivo, encadenado al anterior', () => {
+    const emitted = emitDraft(stateWith({ invoices: [draftInvoice], records: [] }), 'draft', context())
+    if (!emitted.ok) throw new Error('debía emitirse')
+    const result = rectifyInvoice(emitted.state, 'draft', { mode: 'total', reason: 'Error fundado', issueDate: '2026-10-16', code: 'R1' }, context())
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.invoice.rectificationCode).toBe('R1')
+    expect(result.state.records).toHaveLength(2)
+    expect(result.state.records[1]).toMatchObject({ invoiceId: result.invoice.id, invoiceType: 'R1' })
+    expect(result.state.records[1].previousRecordId).toBe(result.state.records[0].id)
+  })
+
+  it('cobrar, revisar o borrar un borrador no tocan los registros', () => {
+    const emitted = emitDraft(stateWith({ invoices: [draftInvoice], records: [] }), 'draft', context())
+    if (!emitted.ok) throw new Error('debía emitirse')
+    const records = emitted.state.records
+
+    const paid = setPaymentDate(emitted.state, 'draft', '2026-10-20', context())
+    expect(paid.state.records).toBe(records)
+    const reviewed = setReview(paid.state, 'draft', 'revisada', context())
+    expect(reviewed.state.records).toBe(records)
   })
 })

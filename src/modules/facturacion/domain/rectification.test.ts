@@ -158,3 +158,20 @@ describe('validateRectification', () => {
     expect(validateRectification(original, [original, earlier], { ...base, deltaBaseCents: -40000 })).toEqual([])
   })
 })
+
+describe('motivo tipificado de la rectificación', () => {
+  it('el borrador guarda el motivo legal indicado', () => {
+    const draft = buildRectificationDraft(original, [original], { mode: 'total', reason: 'Impago', issueDate: '2026-03-01', code: 'R3' })
+    expect(draft.rectificationCode).toBe('R3')
+  })
+
+  it('sin motivo tipificado se toma R4 (resto de causas)', () => {
+    const draft = buildRectificationDraft(original, [original], { mode: 'total', reason: 'Error', issueDate: '2026-03-01' })
+    expect(draft.rectificationCode).toBe('R4')
+  })
+
+  it('rechaza un motivo que no existe', () => {
+    const input = { mode: 'total' as const, reason: 'Error', issueDate: '2026-03-01', code: 'R9' as never }
+    expect(validateRectification(original, [original], input)).toContain('code')
+  })
+})

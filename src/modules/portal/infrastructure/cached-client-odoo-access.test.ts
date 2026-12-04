@@ -48,9 +48,14 @@ import {
   getFreshTramitesSnapshotSafe,
   getCachedTramitesSnapshot,
   getCachedPendingSignaturesSnapshot,
-  isSnapshotLoadedWithin,
+  getRecentOrFreshTramitesSnapshotSafe,
+  getRecentOrFreshObligacionNotificationSnapshotSafe,
+  getRecentOrFreshPendingSignaturesSnapshotSafe,
   forgetRecentTramitesLoad,
   expireClientPortalCaches,
+  getCachedClientProjectIds,
+  peekRecentTramitesSnapshot,
+  peekRecentObligacionTaskIndex,
 } from '@/src/modules/portal/infrastructure/cached-client-odoo-access'
 
 const leaf = { id: 11, name: 'Modelo 420', modifiedAt: '2026-10-22', state: '01_in_progress' }
@@ -146,7 +151,7 @@ describe('lectura fresca del sondeo: renueva la caché en vez de saltarla', () =
     expect(updateTag).toHaveBeenCalledWith('tramites-snapshot:7')
     expect(fetchTramitesFromOdoo).toHaveBeenCalledTimes(1)
     // La relectura pasa por la caché compartida (su clave y su etiqueta), no por una carga suelta.
-    expect(unstableCache).toHaveBeenCalledWith(expect.any(Function), ['tramites-snapshot', '7'], {
+    expect(unstableCache).toHaveBeenCalledWith(expect.any(Function), ['tramites-snapshot', '7', 'stamped-v1'], {
       revalidate: 90,
       tags: ['tramites-snapshot:7'],
     })
@@ -221,51 +226,124 @@ describe('lectura fresca del sondeo: renueva la caché en vez de saltarla', () =
   })
 })
 
-describe('edad de lo cargado contra Odoo (isSnapshotLoadedWithin)', () => {
-  it('sin ninguna carga registrada para ese cliente no hay nada reciente', () => {
-    expect(isSnapshotLoadedWithin('tramites', 9001, 20_000)).toBe(false)
-    expect(isSnapshotLoadedWithin('obligaciones', 9001, 20_000)).toBe(false)
-    expect(isSnapshotLoadedWithin('firmas', 9001, 20_000)).toBe(false)
+// En Vercel el render de la página y la primera comprobación de avisos suelen caer en instancias
+// distintas: lo que una leyó de Odoo no constaba en la memoria de la otra y la comprobación volvía a
+// leerlo todo (12 peticiones) a la vez que la página, con 429 (preview, 2026-12-03). La hora de la
+// lectura viaja ahora con la entrada de la caché compartida.
+describe('getRecentOrFresh…: reutiliza la caché compartida si se leyó de Odoo hace poco', () => {
+  const snapshot = { tasks: [{ id: 1 }], tickets: [], tagFilterActive: false }
+  const fresh = { tasks: [{ id: 2 }], tickets: [], tagFilterActive: false }
+
+  beforeEach(() => {
+    // La comprobación de avisos corre en una ruta de API: ahí `updateTag` lanza y lo fresco se lee directo.
+    updateTag.mockImplementation(() => {
+      throw new Error('updateTag solo en Server Actions')
+    })
   })
 
-  it('tras cargar trámites es reciente dentro del margen y deja de serlo pasado el margen', async () => {
-    fetchTramitesFromOdoo.mockResolvedValue({ tasks: [], tickets: [], tagFilterActive: false })
-    const before = Date.now()
+  /** Simula la caché compartida con una entrada escrita por OTRA instancia hace `ageMs`. */
+  function sharedEntry(value: unknown, ageMs: number) {
+    unstableCache.mockImplementation(() => () => Promise.resolve({ loadedAt: Date.now() - ageMs, value }))
+  }
 
-    await getCachedTramitesSnapshot(9002)
+  it('trámites leídos hace 8 s por otra instancia: se reutilizan sin ir a Odoo', async () => {
+    sharedEntry(snapshot, 8_000)
 
-    expect(isSnapshotLoadedWithin('tramites', 9002, 20_000, before + 19_000)).toBe(true)
-    expect(isSnapshotLoadedWithin('tramites', 9002, 20_000, before + 25_000)).toBe(false)
+    const result = await getRecentOrFreshTramitesSnapshotSafe(9501, 20_000)
+
+    expect(result).toEqual({ data: snapshot, reusedRecent: true })
+    expect(fetchTramitesFromOdoo).not.toHaveBeenCalled()
   })
 
-  it('es por cliente y por snapshot: cargar uno no marca a otro cliente ni a otro snapshot', async () => {
-    fetchTramitesFromOdoo.mockResolvedValue({ tasks: [], tickets: [], tagFilterActive: false })
+  it('justo en el margen se reutiliza; pasado el margen se lee en fresco', async () => {
+    vi.useFakeTimers()
+    try {
+      sharedEntry(snapshot, 20_000)
+      expect((await getRecentOrFreshTramitesSnapshotSafe(9502, 20_000)).reusedRecent).toBe(true)
 
-    await getCachedTramitesSnapshot(9003)
-
-    expect(isSnapshotLoadedWithin('tramites', 9003, 20_000)).toBe(true)
-    expect(isSnapshotLoadedWithin('tramites', 9004, 20_000)).toBe(false)
-    expect(isSnapshotLoadedWithin('firmas', 9003, 20_000)).toBe(false)
+      fetchTramitesFromOdoo.mockResolvedValue(fresh)
+      sharedEntry(snapshot, 20_001)
+      const result = await getRecentOrFreshTramitesSnapshotSafe(9503, 20_000)
+      expect(result.reusedRecent).toBe(false)
+      expect(result.data).toEqual(fresh)
+      expect(fetchTramitesFromOdoo).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('una carga que falla no cuenta como reciente', async () => {
-    fetchTramitesFromOdoo.mockRejectedValue(new Error('ODOO_REQUEST_FAILED'))
+  it('sin entrada en la caché la llena leyendo de Odoo y esa lectura cuenta como reciente (no lee dos veces)', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
 
-    await expect(getCachedTramitesSnapshot(9005)).rejects.toThrow()
+    const result = await getRecentOrFreshTramitesSnapshotSafe(9504, 20_000)
 
-    expect(isSnapshotLoadedWithin('tramites', 9005, 20_000)).toBe(false)
+    expect(result).toEqual({ data: snapshot, reusedRecent: true })
+    expect(fetchTramitesFromOdoo).toHaveBeenCalledTimes(1)
   })
 
-  it('las firmas y las obligaciones también registran su carga', async () => {
+  it('si leer la caché falla, lee en fresco', async () => {
+    unstableCache.mockImplementation(() => () => Promise.reject(new Error('CACHE')))
+    fetchTramitesFromOdoo.mockResolvedValue(fresh)
+
+    const result = await getRecentOrFreshTramitesSnapshotSafe(9505, 20_000)
+
+    expect(result.reusedRecent).toBe(false)
+    expect(result.data).toEqual(fresh)
+  })
+
+  it('obligaciones: usa la hora del índice de tareas y devuelve las hojas sin recuento de adjuntos', async () => {
+    sharedEntry({ leaves: [leaf], years: [] }, 5_000)
+
+    const result = await getRecentOrFreshObligacionNotificationSnapshotSafe(9506, 20_000)
+
+    expect(result).toEqual({ data: { leaves: [{ ...leaf, attachmentCount: 0 }] }, reusedRecent: true })
+    expect(buildObligacionTaskIndex).not.toHaveBeenCalled()
+  })
+
+  it('obligaciones viejas: en fresco', async () => {
+    sharedEntry({ leaves: [], years: [] }, 60_000)
+
+    const result = await getRecentOrFreshObligacionNotificationSnapshotSafe(9507, 20_000)
+
+    expect(result.reusedRecent).toBe(false)
+    expect(result.data.leaves).toEqual([{ ...leaf, attachmentCount: 0 }])
+  })
+
+  it('firmas recientes se reutilizan; viejas, en fresco', async () => {
+    sharedEntry({ requests: [{ id: 3 }] }, 1_000)
+    expect(await getRecentOrFreshPendingSignaturesSnapshotSafe(9508, 20_000)).toEqual({
+      data: { requests: [{ id: 3 }] },
+      reusedRecent: true,
+    })
+    expect(fetchPendingSignaturesFromOdoo).not.toHaveBeenCalled()
+
+    fetchPendingSignaturesFromOdoo.mockResolvedValue([{ id: 4 }])
+    sharedEntry({ requests: [{ id: 3 }] }, 30_000)
+    const old = await getRecentOrFreshPendingSignaturesSnapshotSafe(9509, 20_000)
+    expect(old.reusedRecent).toBe(false)
+    expect(old.data).toEqual({ requests: [{ id: 4 }] })
+  })
+
+  it('las lecturas normales de la caché siguen devolviendo solo el dato', async () => {
+    sharedEntry(snapshot, 50_000)
+    expect(await getCachedTramitesSnapshot(9510)).toEqual(snapshot)
+    sharedEntry({ leaves: [leaf], years: [] }, 50_000)
+    expect(await getCachedObligacionTaskIndex(9510)).toEqual({ leaves: [leaf], years: [] })
+    sharedEntry({ requests: [] }, 50_000)
+    expect(await getCachedPendingSignaturesSnapshot(9510)).toEqual({ requests: [] })
+  })
+
+  it('las claves de la caché cambian de versión: una entrada vieja (sin hora) no se lee con el formato nuevo', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+    await getCachedTramitesSnapshot(9511)
+    await getCachedObligacionTaskIndex(9511)
     fetchPendingSignaturesFromOdoo.mockResolvedValue([])
-    buildObligacionTaskIndex.mockResolvedValue({ leaves: [] })
-    fetchClientProjectIds.mockResolvedValue([])
+    await getCachedPendingSignaturesSnapshot(9511)
 
-    await getCachedPendingSignaturesSnapshot(9006)
-    await getCachedObligacionNotificationSnapshot(9006)
-
-    expect(isSnapshotLoadedWithin('firmas', 9006, 20_000)).toBe(true)
-    expect(isSnapshotLoadedWithin('obligaciones', 9006, 20_000)).toBe(true)
+    const keys = unstableCache.mock.calls.map((call) => (call as unknown[])[1] as string[])
+    for (const name of ['tramites-snapshot', 'obligacion-task-index', 'pending-signatures-snapshot']) {
+      expect(keys).toContainEqual([name, '9511', 'stamped-v1'])
+    }
   })
 })
 
@@ -432,6 +510,47 @@ describe('carga única: las cargas simultáneas del mismo snapshot comparten una
   })
 })
 
+describe('proyectos del cliente: los piden el índice de obligaciones y el snapshot de trámites', () => {
+  // Medido en local con ODOO_REQUEST_LOG (2026-12-03): cada carga en frío de Trámites leía
+  // project.project dos veces seguidas (el índice y luego el snapshot); unstable_cache no las junta.
+  it('dos llamadas SEGUIDAS del mismo cliente leen de Odoo una sola vez', async () => {
+    fetchClientProjectIds.mockResolvedValue([3, 4])
+
+    expect(await getCachedClientProjectIds(9301)).toEqual([3, 4])
+    expect(await getCachedClientProjectIds(9301)).toEqual([3, 4])
+
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(1)
+  })
+
+  it('pasados los 5 s de reutilización vuelve a leer', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchClientProjectIds.mockResolvedValue([3])
+      await getCachedClientProjectIds(9302)
+      vi.advanceTimersByTime(5_001)
+      await getCachedClientProjectIds(9302)
+      expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clientes distintos no comparten la lectura', async () => {
+    fetchClientProjectIds.mockResolvedValue([3])
+    await getCachedClientProjectIds(9303)
+    await getCachedClientProjectIds(9304)
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
+  })
+
+  it('«Actualizar» la olvida: la siguiente lectura va a Odoo', async () => {
+    fetchClientProjectIds.mockResolvedValue([3])
+    await getCachedClientProjectIds(9305)
+    expireClientPortalCaches(9305)
+    await getCachedClientProjectIds(9305)
+    expect(fetchClientProjectIds).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('expireClientPortalCaches («Actualizar» del usuario)', () => {
   it('expira todas las cachés de lo que se ve de ese cliente, y solo de ese cliente', () => {
     expect(expireClientPortalCaches(7)).toBe(true)
@@ -478,5 +597,50 @@ describe('expireClientPortalCaches («Actualizar» del usuario)', () => {
     })
 
     expect(expireClientPortalCaches(7)).toBe(false)
+  })
+})
+
+describe('peekRecent…: lo último leído en este proceso, sin provocar cargas', () => {
+  const snapshot = { tasks: [{ id: 1 }], tickets: [], tagFilterActive: false }
+
+  it('sin ninguna carga no hay nada y no se lee de Odoo', () => {
+    expect(peekRecentTramitesSnapshot(9401, 90_000)).toBeUndefined()
+    expect(peekRecentObligacionTaskIndex(9401, 90_000)).toBeUndefined()
+    expect(fetchTramitesFromOdoo).not.toHaveBeenCalled()
+    expect(buildObligacionTaskIndex).not.toHaveBeenCalled()
+  })
+
+  it('tras cargar devuelve lo cargado dentro del margen y nada pasado el margen', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+      await getCachedTramitesSnapshot(9402)
+      await getCachedObligacionTaskIndex(9402)
+
+      vi.advanceTimersByTime(90_000)
+      expect(peekRecentTramitesSnapshot(9402, 90_000)).toEqual(snapshot)
+      expect(peekRecentObligacionTaskIndex(9402, 90_000)).toEqual({ leaves: [leaf], years: [] })
+
+      vi.advanceTimersByTime(1)
+      expect(peekRecentTramitesSnapshot(9402, 90_000)).toBeUndefined()
+      expect(peekRecentObligacionTaskIndex(9402, 90_000)).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('es por cliente', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+    await getCachedTramitesSnapshot(9403)
+    expect(peekRecentTramitesSnapshot(9404, 90_000)).toBeUndefined()
+  })
+
+  it('lo invalidado por un cambio real («Actualizar», evento) ya no aparece', async () => {
+    fetchTramitesFromOdoo.mockResolvedValue(snapshot)
+    await getCachedTramitesSnapshot(9405)
+    await getCachedObligacionTaskIndex(9405)
+    expireClientPortalCaches(9405)
+    expect(peekRecentTramitesSnapshot(9405, 90_000)).toBeUndefined()
+    expect(peekRecentObligacionTaskIndex(9405, 90_000)).toBeUndefined()
   })
 })

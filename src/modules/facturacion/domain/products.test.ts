@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { initialInvoicingState, removeProduct, saveProduct } from '@/src/modules/facturacion/domain/invoicing-state'
-import { SAMPLE_PRODUCTS, validateProduct } from '@/src/modules/facturacion/domain/products'
+import { productUsage, SAMPLE_PRODUCTS, validateProduct } from '@/src/modules/facturacion/domain/products'
+import { makeInvoice } from '@/src/modules/facturacion/domain/test-fixtures'
 
 const context = { now: new Date('2026-06-15T10:00:00Z'), newId: () => 'ev' }
 
@@ -60,5 +61,27 @@ describe('saveProduct / removeProduct', () => {
     expect(next.products.map((product) => product.id)).not.toContain(SAMPLE_PRODUCTS[0].id)
     expect(next.invoices).toBe(state.invoices)
     expect(removeProduct(state, 'no-existe', context)).toBe(state)
+  })
+})
+
+describe('productUsage', () => {
+  const product = { id: 'p', name: 'Hora de diseño', priceCents: 4500 }
+  const line = (description: string, unitPriceCents: number) => ({ id: description, description, quantity: 1, unitPriceCents })
+
+  it('cuenta las facturas contabilizadas cuyas líneas lo nombran (sin tildes ni mayúsculas) y da el último precio', () => {
+    const invoices = [
+      makeInvoice({ id: 'a', issueDate: '2026-02-01', lines: [line('Hora de diseño', 4000)] }),
+      makeInvoice({ id: 'b', issueDate: '2026-06-01', lines: [line('Otra cosa', 100), line('HORA DE DISENO', 5000)] }),
+      makeInvoice({ id: 'c', issueDate: '2026-09-01', status: 'borrador', lines: [line('Hora de diseño', 9900)] }),
+      makeInvoice({ id: 'd', issueDate: '2026-07-01', lines: [line('Hora de diseño extra', 100)] }),
+    ]
+    const usage = productUsage(product, invoices)
+    expect(usage.invoices.map((invoice) => invoice.id)).toEqual(['b', 'a'])
+    expect(usage.lastPriceCents).toBe(5000)
+    expect(usage.lastDate).toBe('2026-06-01')
+  })
+
+  it('sin usos: sin precio ni fecha', () => {
+    expect(productUsage(product, [])).toEqual({ invoices: [], lastPriceCents: null, lastDate: null })
   })
 })

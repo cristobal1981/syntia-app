@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 import {
   canClientReplyOnRecord,
@@ -7,17 +7,25 @@ import {
   verifyClientRecordAccess,
 } from '@/src/modules/portal/infrastructure/portal-record-access'
 
-const { getCachedTramitesSnapshot, getCachedObligacionTaskIndex, odooSearchRead } = vi.hoisted(
-  () => ({
-    getCachedTramitesSnapshot: vi.fn(),
-    getCachedObligacionTaskIndex: vi.fn(),
-    odooSearchRead: vi.fn(),
-  })
-)
+const {
+  getCachedTramitesSnapshot,
+  getCachedObligacionTaskIndex,
+  peekRecentTramitesSnapshot,
+  peekRecentObligacionTaskIndex,
+  odooSearchRead,
+} = vi.hoisted(() => ({
+  getCachedTramitesSnapshot: vi.fn(),
+  getCachedObligacionTaskIndex: vi.fn(),
+  peekRecentTramitesSnapshot: vi.fn(),
+  peekRecentObligacionTaskIndex: vi.fn(),
+  odooSearchRead: vi.fn(),
+}))
 
 vi.mock('@/src/modules/portal/infrastructure/cached-client-odoo-access', () => ({
   getCachedTramitesSnapshot,
   getCachedObligacionTaskIndex,
+  peekRecentTramitesSnapshot,
+  peekRecentObligacionTaskIndex,
 }))
 vi.mock('@/src/modules/portal/infrastructure/odoo-json-client', () => ({ odooSearchRead }))
 vi.mock('@/src/modules/tramites/infrastructure/tramites-env', () => ({
@@ -81,48 +89,48 @@ describe('resolveTaskWorkerSection', () => {
 
 describe('verifyClientRecordAccess', () => {
   beforeEach(() => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [], tickets: [] })
-    getCachedObligacionTaskIndex.mockResolvedValue({ leaves: [] })
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [], tickets: [] })
+    peekRecentObligacionTaskIndex.mockReturnValue({ leaves: [] })
   })
 
-  it('task in tramites snapshot: granted without calling Odoo', async () => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [{ id: 5 }], tickets: [] })
+  it('task in the recent tramites load: granted without calling Odoo', async () => {
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [{ id: 5 }], tickets: [] })
 
     expect(await verifyClientRecordAccess('task', 5, PARTNER_ID)).toBe(true)
-    expect(getCachedTramitesSnapshot).toHaveBeenCalledWith(PARTNER_ID)
+    expect(peekRecentTramitesSnapshot).toHaveBeenCalledWith(PARTNER_ID, 90_000)
     expect(odooSearchRead).not.toHaveBeenCalled()
   })
 
-  it('task in obligación index: granted without calling Odoo', async () => {
-    getCachedObligacionTaskIndex.mockResolvedValue({ leaves: [{ id: 6 }] })
+  it('task in the recent obligación index: granted without calling Odoo', async () => {
+    peekRecentObligacionTaskIndex.mockReturnValue({ leaves: [{ id: 6 }] })
 
     expect(await verifyClientRecordAccess('task', 6, PARTNER_ID)).toBe(true)
-    expect(getCachedObligacionTaskIndex).toHaveBeenCalledWith(PARTNER_ID)
+    expect(peekRecentObligacionTaskIndex).toHaveBeenCalledWith(PARTNER_ID, 90_000)
     expect(odooSearchRead).not.toHaveBeenCalled()
   })
 
-  it('ticket in snapshot: granted without calling Odoo', async () => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [], tickets: [{ id: 7 }] })
+  it('ticket in the recent load: granted without calling Odoo', async () => {
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [], tickets: [{ id: 7 }] })
 
     expect(await verifyClientRecordAccess('ticket', 7, PARTNER_ID)).toBe(true)
     expect(odooSearchRead).not.toHaveBeenCalled()
   })
 
   it('ticket id present only among snapshot TASKS does not grant ticket access', async () => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [{ id: 7 }], tickets: [] })
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [{ id: 7 }], tickets: [] })
     odooSearchRead.mockResolvedValue([])
 
     expect(await verifyClientRecordAccess('ticket', 7, PARTNER_ID)).toBe(false)
   })
 
   it('task id present only among snapshot TICKETS does not grant task access', async () => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [], tickets: [{ id: 8 }] })
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [], tickets: [{ id: 8 }] })
     odooSearchRead.mockResolvedValue([])
 
     expect(await verifyClientRecordAccess('task', 8, PARTNER_ID)).toBe(false)
   })
 
-  it('task not in snapshot: follows task -> project -> partner and grants when partner matches', async () => {
+  it('task not in the recent load: follows task -> project -> partner and grants when partner matches', async () => {
     odooSearchRead
       .mockResolvedValueOnce([{ id: 9, project_id: [55, 'P'] }])
       .mockResolvedValueOnce([{ id: 55, partner_id: [PARTNER_ID, 'Me'] }])
@@ -178,7 +186,7 @@ describe('verifyClientRecordAccess', () => {
     expect(odooSearchRead).toHaveBeenCalledTimes(1)
   })
 
-  it('ticket not in snapshot: queries the tickets model and grants when partner matches', async () => {
+  it('ticket not in the recent load: queries the tickets model and grants when partner matches', async () => {
     odooSearchRead.mockResolvedValueOnce([{ id: 11, partner_id: [PARTNER_ID, 'Me'] }])
 
     expect(await verifyClientRecordAccess('ticket', 11, PARTNER_ID)).toBe(true)
@@ -210,86 +218,6 @@ describe('verifyClientRecordAccess', () => {
     await expect(verifyClientRecordAccess('ticket', 9, PARTNER_ID)).rejects.toThrow('ODOO_DOWN')
   })
 
-  it('fails closed: a snapshot error is propagated', async () => {
-    getCachedTramitesSnapshot.mockRejectedValue(new Error('SNAP'))
-
-    await expect(verifyClientRecordAccess('task', 9, PARTNER_ID)).rejects.toThrow('SNAP')
-  })
-})
-
-describe('verifyClientRecordAccess: snapshot que tarda (se está rellenando)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-    getCachedObligacionTaskIndex.mockResolvedValue({ leaves: [] })
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  const neverResolves = () => new Promise(() => {})
-
-  it('si el snapshot no responde en 400 ms, decide la comprobación directa y concede si el partner coincide', async () => {
-    getCachedTramitesSnapshot.mockReturnValue(neverResolves())
-    odooSearchRead
-      .mockResolvedValueOnce([{ id: 5, project_id: [3, 'P'] }])
-      .mockResolvedValueOnce([{ id: 3, partner_id: [PARTNER_ID, 'C'] }])
-
-    const result = verifyClientRecordAccess('task', 5, PARTNER_ID)
-    await vi.advanceTimersByTimeAsync(399)
-    expect(odooSearchRead).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-
-    expect(await result).toBe(true)
-    expect(odooSearchRead).toHaveBeenCalledTimes(2)
-  })
-
-  it('con el snapshot colgado, un registro de otro partner se deniega (no se concede por esperar)', async () => {
-    getCachedTramitesSnapshot.mockReturnValue(neverResolves())
-    odooSearchRead
-      .mockResolvedValueOnce([{ id: 5, project_id: [3, 'P'] }])
-      .mockResolvedValueOnce([{ id: 3, partner_id: [999, 'Otro'] }])
-
-    const result = verifyClientRecordAccess('task', 5, PARTNER_ID)
-    await vi.advanceTimersByTimeAsync(400)
-
-    expect(await result).toBe(false)
-  })
-
-  it('un ticket con el snapshot colgado también se comprueba en Odoo', async () => {
-    getCachedTramitesSnapshot.mockReturnValue(neverResolves())
-    odooSearchRead.mockResolvedValueOnce([{ id: 8, partner_id: [PARTNER_ID, 'C'] }])
-
-    const result = verifyClientRecordAccess('ticket', 8, PARTNER_ID)
-    await vi.advanceTimersByTimeAsync(400)
-
-    expect(await result).toBe(true)
-    expect(odooSearchRead).toHaveBeenCalledWith('helpdesk.ticket', expect.anything())
-  })
-
-  it('si el snapshot acaba fallando después del plazo, no hay rechazo sin manejar ni cambia el resultado', async () => {
-    let rejectSnapshot: (error: Error) => void = () => {}
-    getCachedTramitesSnapshot.mockReturnValue(
-      new Promise((_resolve, reject) => {
-        rejectSnapshot = reject
-      })
-    )
-    odooSearchRead.mockResolvedValueOnce([{ id: 8, partner_id: [PARTNER_ID, 'C'] }])
-
-    const result = verifyClientRecordAccess('ticket', 8, PARTNER_ID)
-    await vi.advanceTimersByTimeAsync(400)
-    rejectSnapshot(new Error('SNAP_TARDE'))
-
-    expect(await result).toBe(true)
-  })
-
-  it('si el snapshot responde dentro del plazo no se consulta Odoo ni queda ningún temporizador pendiente', async () => {
-    getCachedTramitesSnapshot.mockResolvedValue({ tasks: [{ id: 5 }], tickets: [] })
-
-    expect(await verifyClientRecordAccess('task', 5, PARTNER_ID)).toBe(true)
-
-    expect(odooSearchRead).not.toHaveBeenCalled()
-    expect(vi.getTimerCount()).toBe(0)
-  })
 })
 
 describe('getOdooModelForRecordKind', () => {
@@ -341,5 +269,61 @@ describe('canClientReplyOnRecord', () => {
   it('propagates Odoo errors instead of allowing the reply', async () => {
     odooSearchRead.mockRejectedValue(new Error('ODOO_DOWN'))
     await expect(canClientReplyOnRecord('ticket', 1)).rejects.toThrow('ODOO_DOWN')
+  })
+})
+
+// Medido en local (2026-12-03): abrir un chat costaba ~13 peticiones, porque comprobar el permiso
+// reconstruía el listado de trámites y el índice de obligaciones enteros. Ahora solo se mira lo que
+// este proceso cargó hace poco (en memoria); si no hay nada, decide la comprobación directa.
+describe('verifyClientRecordAccess: nunca reconstruye los snapshots', () => {
+  it('sin carga reciente: comprueba directo (2 lecturas) y no pide ningún snapshot', async () => {
+    odooSearchRead
+      .mockResolvedValueOnce([{ id: 5, project_id: [3, 'P'] }])
+      .mockResolvedValueOnce([{ id: 3, partner_id: [PARTNER_ID, 'C'] }])
+
+    expect(await verifyClientRecordAccess('task', 5, PARTNER_ID)).toBe(true)
+    expect(getCachedTramitesSnapshot).not.toHaveBeenCalled()
+    expect(getCachedObligacionTaskIndex).not.toHaveBeenCalled()
+    expect(odooSearchRead).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin carga reciente, una tarea de otro cliente se deniega', async () => {
+    odooSearchRead
+      .mockResolvedValueOnce([{ id: 5, project_id: [3, 'P'] }])
+      .mockResolvedValueOnce([{ id: 3, partner_id: [999, 'Otro'] }])
+
+    expect(await verifyClientRecordAccess('task', 5, PARTNER_ID)).toBe(false)
+  })
+
+  it('una consulta sin carga reciente: 1 lectura directa y ningún snapshot', async () => {
+    odooSearchRead.mockResolvedValueOnce([{ id: 8, partner_id: [PARTNER_ID, 'C'] }])
+
+    expect(await verifyClientRecordAccess('ticket', 8, PARTNER_ID)).toBe(true)
+    expect(getCachedTramitesSnapshot).not.toHaveBeenCalled()
+    expect(odooSearchRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('una consulta no mira el índice de obligaciones', async () => {
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [], tickets: [{ id: 8 }] })
+
+    expect(await verifyClientRecordAccess('ticket', 8, PARTNER_ID)).toBe(true)
+    expect(peekRecentObligacionTaskIndex).not.toHaveBeenCalled()
+  })
+
+  it('tarea que no está en lo cargado: comprueba directo (puede ser nueva o de un proyecto fuera del listado)', async () => {
+    peekRecentTramitesSnapshot.mockReturnValue({ tasks: [{ id: 1 }], tickets: [] })
+    peekRecentObligacionTaskIndex.mockReturnValue({ leaves: [{ id: 2 }] })
+    odooSearchRead
+      .mockResolvedValueOnce([{ id: 5, project_id: [3, 'P'] }])
+      .mockResolvedValueOnce([{ id: 3, partner_id: [PARTNER_ID, 'C'] }])
+
+    expect(await verifyClientRecordAccess('task', 5, PARTNER_ID)).toBe(true)
+    expect(odooSearchRead).toHaveBeenCalledTimes(2)
+  })
+
+  it('pregunta por la carga de ESTE cliente', async () => {
+    odooSearchRead.mockResolvedValueOnce([])
+    await verifyClientRecordAccess('ticket', 8, 777)
+    expect(peekRecentTramitesSnapshot).toHaveBeenCalledWith(777, 90_000)
   })
 })

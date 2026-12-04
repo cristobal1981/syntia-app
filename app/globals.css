@@ -881,20 +881,29 @@ html.dark.hc .portal-surface {
   }
 }
 
-/* Facturación: al imprimir solo sale la hoja de la factura. */
+/* Facturación: al imprimir solo sale la hoja de la factura. El panel la copia en un contenedor
+   propio colgado de <body> mientras imprime, para no depender de dónde esté el panel lateral. */
+.invoice-print-root {
+  display: none;
+}
 @media print {
-  body * {
-    visibility: hidden;
+  /* Sin margen de página el navegador no añade cabecera ni pie (fecha, título y URL);
+     el margen lo pone la propia hoja. */
+  @page {
+    margin: 0;
   }
-  .invoice-print-area,
-  .invoice-print-area * {
-    visibility: visible;
+  body:has(> .invoice-print-root) > :not(.invoice-print-root) {
+    display: none !important;
   }
-  .invoice-print-area {
-    position: absolute;
-    inset: 0 auto auto 0;
+  .invoice-print-root {
+    display: block;
+  }
+  .invoice-print-root .invoice-print-area {
     width: 100%;
     max-width: none;
+    margin: 0;
+    padding: 15mm 18mm;
+    border-radius: 0;
     box-shadow: none;
     --tw-ring-shadow: 0 0 #0000;
   }

@@ -1,8 +1,6 @@
-import { InvoicesSection } from '@/src/modules/facturacion/ui/section-views'
+import { redirect } from 'next/navigation'
 
-// Mock local: la validación de navegación instantánea descarta este segmento (ver «Histórico de Errores» en Notion).
-export const instant = false
-
-export default function FacturacionFacturasPage() {
-  return <InvoicesSection />
+/** Ruta antigua: el panel y la lista de facturas son ahora el inicio de Facturación. */
+export default function LegacyFacturacionPage() {
+  redirect('/facturacion')
 }

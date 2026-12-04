@@ -1,15 +1,14 @@
 import type { User } from '@supabase/supabase-js'
 
 import { mapSupabaseUser } from '@/src/modules/auth/application/map-supabase-user'
-import type { PortalRole, PortalUser } from '@/src/modules/auth/domain/types'
+import { parsePortalRole } from '@/src/modules/auth/domain/portal-role'
+import type { PortalUser } from '@/src/modules/auth/domain/types'
 import { resolveClientDisplayName } from '@/src/modules/directory/domain/map-directory-row'
 import type { ProfileRow } from '@/src/modules/directory/domain/map-directory-row'
 import {
   createSupabaseAdminClient,
   isSupabaseServiceRoleConfigured,
 } from '@/src/modules/directory/infrastructure/supabase-admin'
-
-const VALID_ROLES: PortalRole[] = ['advisor', 'admin', 'client', 'worker']
 
 type PortalAccountRow = {
   id: string
@@ -24,15 +23,6 @@ type PortalProfileNameRow = {
   first_surname: string
   second_surname: string
   company_name: string | null
-}
-
-function parsePortalRole(role: string | null | undefined): PortalRole | null {
-  if (!role) return null
-  const normalized = role.toLowerCase()
-  if (VALID_ROLES.includes(normalized as PortalRole)) {
-    return normalized as PortalRole
-  }
-  return null
 }
 
 async function fetchPortalAccount(

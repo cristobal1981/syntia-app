@@ -14,19 +14,21 @@ import {
 } from '@/src/modules/directory/application/validate-directory'
 import { parseClientKind } from '@/src/modules/directory/domain/client-kind'
 import type {
-  CreateClientInput,
   PersonStatus,
   UpdateClientInput,
   UpdateGestorInput,
 } from '@/src/modules/directory/domain/types'
 import { getDirectoryRepository } from '@/src/modules/directory/infrastructure/get-directory-repository'
 import { mapDirectoryEmailError } from '@/src/modules/directory/application/map-directory-email-error'
+import {
+  createClientCore,
+  DUPLICATE_DRIVE_FOLDER_RESULT,
+} from '@/src/modules/directory/application/create-client-core'
 import { listOdooPartnersForImport } from '@/src/modules/directory/application/list-odoo-partners-for-import'
 import { resolveOdooPartnerDriveFolder } from '@/src/modules/directory/application/resolve-odoo-partner-drive-folder'
 import { listOdooGestoresForImport } from '@/src/modules/directory/application/list-odoo-gestores-for-import'
 import type { OdooPartnerImportOption } from '@/src/modules/directory/domain/odoo-partner-import'
 import type { OdooUserImportOption } from '@/src/modules/directory/domain/odoo-user-import'
-import { ODOO_PARTNER_CATALOG_CACHE_TAG } from '@/src/modules/directory/infrastructure/odoo-partner-env'
 import { ODOO_GESTOR_CATALOG_CACHE_TAG } from '@/src/modules/directory/infrastructure/odoo-gestor-catalog'
 
 export type DirectoryUpdateResult =
@@ -38,11 +40,6 @@ export type DirectoryUpdateResult =
       message?: string
     }
 
-const DUPLICATE_DRIVE_FOLDER_RESULT: DirectoryUpdateResult = {
-  ok: false,
-  error: 'validation',
-  fieldErrors: { driveFolderId: 'Esa carpeta ya está asignada a otro cliente.' },
-}
 
 type DirectoryDeleteResult =
   | { ok: true }
@@ -173,52 +170,6 @@ export async function createGestorAction(
   } catch (error) {
     if (error instanceof Error && error.message === 'unauthorized') {
       return { ok: false, error: 'unauthorized' }
-    }
-    if (error instanceof Error && error.message === 'DUPLICATE_EMAIL') {
-      return {
-        ok: false,
-        error: 'validation',
-        fieldErrors: { email: 'Ya existe un usuario con ese correo.' },
-      }
-    }
-    const emailError = mapDirectoryEmailError(error)
-    if (!emailError.ok) {
-      return {
-        ok: false,
-        error: emailError.error === 'not_found' ? 'unknown' : emailError.error,
-        message: emailError.message,
-      }
-    }
-    return {
-      ok: false,
-      error: 'unknown',
-      message: error instanceof Error ? error.message : undefined,
-    }
-  }
-}
-
-/**
- * Núcleo de la creación de un cliente, sin sesión de asesor — lo usa tanto la
- * action de la UI (`createClientAction`) como el webhook público de Odoo
- * (`app/api/odoo/clientes/route.ts`) para dar de alta el acceso al portal
- * (y disparar el email de invitación/restablecimiento de contraseña) desde
- * fuera de la aplicación.
- */
-export async function createClientCore(
-  input: CreateClientInput
-): Promise<DirectoryUpdateResult> {
-  try {
-    const fieldErrors = validateClientForm(input)
-    if (Object.keys(fieldErrors).length) {
-      return { ok: false, error: 'validation', fieldErrors }
-    }
-
-    const result = await getDirectoryRepository().createClient(input)
-    updateTag(ODOO_PARTNER_CATALOG_CACHE_TAG)
-    return { ok: true, inviteSent: result.inviteSent }
-  } catch (error) {
-    if (error instanceof Error && error.message === 'DUPLICATE_DRIVE_FOLDER') {
-      return DUPLICATE_DRIVE_FOLDER_RESULT
     }
     if (error instanceof Error && error.message === 'DUPLICATE_EMAIL') {
       return {

@@ -30,6 +30,7 @@ import { PasswordInput } from '@/src/modules/auth/ui/password-input'
 import { PasswordRequirementsChecklist } from '@/src/modules/auth/ui/password-requirements-checklist'
 import { ResetLinkUnavailable } from '@/src/modules/auth/ui/reset-link-unavailable'
 import { markPortalEntryPending } from '@/src/modules/portal/ui/portal-entry-loading-context'
+import { finalizeRecoveryErrorMessage } from '@/src/modules/auth/domain/finalize-recovery-error'
 
 type ResetStatus = 'loading' | 'ready' | 'invalid' | 'not_configured'
 
@@ -177,8 +178,9 @@ export function ResetPasswordForm({ onStatusChange }: ResetPasswordFormProps) {
 
     markPortalEntryPending()
     const result = await finalizeRecoverySessionAction()
-    if (!result.ok && result.error === 'account_disabled') {
-      setSubmitError(portal.reset.errors.account_disabled)
+    // Si todo va bien, la acción redirige al portal. Si no, siempre se dice qué pasó.
+    if (!result.ok) {
+      setSubmitError(finalizeRecoveryErrorMessage(result.error))
     }
     setPending(false)
   }

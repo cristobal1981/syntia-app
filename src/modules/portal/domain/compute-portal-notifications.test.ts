@@ -196,8 +196,9 @@ describe('computeRecordWatchDeltas', () => {
       watchState,
       portalBaselineComplete: true,
     })
-    expect(result.watchUpdates[0].lastState).toBe('01_in_progress')
-    expect(result.watchUpdates[0].lastIsClosed).toBe(false)
+    // Conservar lo viejo = no tocar la fila guardada (ya tiene '01_in_progress' y abierto).
+    expect(result.notifications).toHaveLength(1)
+    expect(result.watchUpdates).toEqual([])
   })
 
   it('notifies a plain status_change (not a close event) when an open record changes state without closing', () => {
@@ -283,7 +284,7 @@ describe('computeRecordWatchDeltas', () => {
     expect(result.notifications.map((n) => n.reason)).toEqual(['status_change'])
   })
 
-  it('does not notify and advances the upsert to fresh values when nothing changed', () => {
+  it('does not notify and leaves the stored row alone when nothing changed', () => {
     const watchState = new Map([
       ['tramite:1', entry({ lastIsClosed: false, lastState: '01_in_progress', lastAttachmentCount: 2 })],
     ])
@@ -293,11 +294,7 @@ describe('computeRecordWatchDeltas', () => {
       portalBaselineComplete: true,
     })
     expect(result.notifications).toHaveLength(0)
-    expect(result.watchUpdates[0]).toMatchObject({
-      lastState: '01_in_progress',
-      lastIsClosed: false,
-      lastAttachmentCount: 2,
-    })
+    expect(result.watchUpdates).toEqual([])
   })
 })
 
@@ -322,7 +319,8 @@ describe('computeRecordWatchDeltas: cambio de responsable', () => {
       recordKind: 'task',
       listKind: 'tramite',
     })
-    expect(result.watchUpdates[0]!.lastAssigneeKey).toBe('7')
+    // Conserva la huella vieja: la fila guardada ('7') no se toca.
+    expect(result.watchUpdates).toEqual([])
   })
 
   it('una consulta también avisa, con su tipo de registro', () => {
@@ -337,7 +335,7 @@ describe('computeRecordWatchDeltas: cambio de responsable', () => {
   it('misma huella: no avisa y el seguimiento sigue igual', () => {
     const result = run({}, '8')
     expect(result.notifications).toEqual([])
-    expect(result.watchUpdates[0]!.lastAssigneeKey).toBe('8')
+    expect(result.watchUpdates).toEqual([])
   })
 
   it('una fila anterior a la columna (sin huella) se rellena sin avisar', () => {
@@ -779,5 +777,80 @@ describe('dropChatterNotificationsAlreadyRead / reconcilePollNotifications', () 
     const other = chatter({ recordId: 7, latestMessageId: 50 })
     const result = reconcilePollNotifications([], [chatter(), other], { 'ticket:4664': 239376 })
     expect(result).toEqual([other])
+  })
+})
+
+// Medido en local (2026-12-03): cada comprobación completa reescribía el seguimiento de TODOS los
+// registros aunque nada hubiera cambiado. Eso contaba como «cambios» (hasChanges), la página se
+// repintaba y volvía a leer Odoo (8 peticiones) cada ~2,5 min sin motivo.
+describe('seguimiento: solo se reescribe lo que cambia', () => {
+  it('un registro abierto sin cambios no genera escritura', () => {
+    const result = computeRecordWatchDeltas({
+      records: [record({ assigneeKey: '20', assigneeLabel: 'Ana' })],
+      watchState: new Map([['tramite:1', entry({ lastAssigneeKey: '20' })]]),
+      portalBaselineComplete: true,
+    })
+    expect(result.watchUpdates).toEqual([])
+  })
+
+  it('un registro cerrado que sigue cerrado y sin cambios no genera escritura', () => {
+    const result = computeRecordWatchDeltas({
+      records: [record({ state: '1_done', isClosed: true })],
+      watchState: new Map([['tramite:1', entry({ lastState: '1_done', lastIsClosed: true })]]),
+      portalBaselineComplete: true,
+    })
+    expect(result.watchUpdates).toEqual([])
+  })
+
+  it('una fila antigua sin huella de responsable sigue sin ella si el registro no tiene responsable', () => {
+    const result = computeRecordWatchDeltas({
+      records: [record({})],
+      watchState: new Map([['tramite:1', entry({})]]),
+      portalBaselineComplete: true,
+    })
+    expect(result.watchUpdates).toEqual([])
+  })
+
+  it.each([
+    ['el recuento de adjuntos', record({ attachmentCount: 2 }), entry({})],
+    ['la huella de responsable (fila anterior a la columna)', record({ assigneeKey: '20' }), entry({})],
+    ['el estado de un cerrado que sigue cerrado', record({ state: '1_canceled', isClosed: true }), entry({ lastState: '1_done', lastIsClosed: true })],
+    ['solo el cerrado (se reabre en la misma etapa de estado)', record({}), entry({ lastIsClosed: true })],
+    ['un registro nuevo', record({}), undefined],
+    ['una fila sin inicializar', record({}), entry({ initialized: false })],
+  ])('sí escribe si cambia %s', (_label, current, previous) => {
+    const result = computeRecordWatchDeltas({
+      records: [current],
+      watchState: previous ? new Map([['tramite:1', previous]]) : new Map(),
+      portalBaselineComplete: true,
+    })
+    expect(result.watchUpdates).toHaveLength(1)
+  })
+
+  it('un cambio de estado se sigue escribiendo (conserva el anterior hasta confirmarlo)', () => {
+    const result = computeRecordWatchDeltas({
+      records: [record({ state: '02_changes_requested' })],
+      watchState: new Map([['tramite:1', entry({ lastState: '01_in_progress', lastAttachmentCount: 1 })]]),
+      portalBaselineComplete: true,
+    })
+    expect(result.notifications).toHaveLength(1)
+    expect(result.watchUpdates).toHaveLength(1)
+  })
+
+  it('firma: sin cambios no escribe; si entra en «vence pronto» sí', () => {
+    const quiet = computeFirmaWatchDeltas({
+      requests: [{ id: 5, reference: 'F-5', signUrl: 'https://x' }],
+      watchState: new Map([['firma:5', entry({ lastState: undefined })]]),
+      portalBaselineComplete: true,
+    })
+    expect(quiet.watchUpdates).toEqual([])
+
+    const dueSoon = computeFirmaWatchDeltas({
+      requests: [{ id: 5, reference: 'F-5', signUrl: 'https://x', dueDate: new Date(Date.now() + 2 * 86_400_000).toISOString() }],
+      watchState: new Map([['firma:5', entry({ lastState: undefined })]]),
+      portalBaselineComplete: true,
+    })
+    expect(dueSoon.watchUpdates).toHaveLength(1)
+    expect(dueSoon.watchUpdates[0]?.firmaDueSoonNotified).toBe(true)
   })
 })

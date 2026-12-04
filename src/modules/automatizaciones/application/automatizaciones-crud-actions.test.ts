@@ -136,15 +136,28 @@ describe('createAutomationAction (admin)', () => {
     getSession.mockResolvedValue(sessionFor('admin'))
   })
 
-  it('invalid input returns error="unknown" (DIFFERENT from update, which returns invalid_input) and never inserts', async () => {
+  it('invalid input returns invalid_input (same as update) and never inserts', async () => {
     const result = await createAutomationAction(input({ title: '   ' }))
     expect(result).toEqual({
       ok: false,
-      error: 'unknown',
+      error: 'invalid_input',
       message: 'El título es obligatorio.',
     })
     expect(getNextAutomationSortOrder).not.toHaveBeenCalled()
     expect(insertPortalAutomation).not.toHaveBeenCalled()
+  })
+
+  it('a duplicate slug (23505) returns invalid_input with its message, like update', async () => {
+    getNextAutomationSortOrder.mockResolvedValue(1)
+    insertPortalAutomation.mockRejectedValue(Object.assign(new Error('dup'), { code: '23505' }))
+
+    const result = await createAutomationAction(input({}))
+
+    expect(result).toEqual({
+      ok: false,
+      error: 'invalid_input',
+      message: 'Ya existe una automatización con ese identificador.',
+    })
   })
 
   it('propagates input-field validation errors', async () => {

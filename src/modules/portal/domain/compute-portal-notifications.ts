@@ -109,6 +109,39 @@ export function watchableFromTramiteListItem(
   }
 }
 
+/**
+ * Si lo que se va a escribir ya es lo guardado. Reescribir el seguimiento de todos los registros en
+ * cada comprobación contaba como «cambios» (`hasChanges`): la página se repintaba y volvía a leer
+ * Odoo cada pocos minutos sin que nada hubiera cambiado (medido en local, 2026-12-03).
+ */
+function isWatchUpdateUnchanged(
+  previous: PortalRecordWatchStateEntry | undefined,
+  update: PortalRecordWatchStateUpsert
+): boolean {
+  return (
+    previous !== undefined &&
+    previous.initialized === update.initialized &&
+    previous.lastState === update.lastState &&
+    previous.lastIsClosed === update.lastIsClosed &&
+    previous.lastAttachmentCount === update.lastAttachmentCount &&
+    previous.firmaDueSoonNotified === update.firmaDueSoonNotified &&
+    previous.lastAssigneeKey === update.lastAssigneeKey
+  )
+}
+
+function onlyChangedWatchUpdates(
+  updates: PortalRecordWatchStateUpsert[],
+  watchState: Map<string, PortalRecordWatchStateEntry>
+): PortalRecordWatchStateUpsert[] {
+  return updates.filter(
+    (update) =>
+      !isWatchUpdateUnchanged(
+        watchState.get(portalWatchStateKey(update.scope, update.recordId)),
+        update
+      )
+  )
+}
+
 export function computeRecordWatchDeltas(input: {
   records: PortalWatchableRecord[]
   watchState: Map<string, PortalRecordWatchStateEntry>
@@ -240,7 +273,7 @@ export function computeRecordWatchDeltas(input: {
     watchUpdates.push(currentUpsert)
   }
 
-  return { notifications, watchUpdates }
+  return { notifications, watchUpdates: onlyChangedWatchUpdates(watchUpdates, input.watchState) }
 }
 
 export function computeFirmaWatchDeltas(input: {
@@ -312,7 +345,7 @@ export function computeFirmaWatchDeltas(input: {
     watchUpdates.push(currentUpsert)
   }
 
-  return { notifications, watchUpdates }
+  return { notifications, watchUpdates: onlyChangedWatchUpdates(watchUpdates, input.watchState) }
 }
 
 export function mergeAndSortPortalNotifications(

@@ -5,12 +5,13 @@ import { draftFromInvoice } from '@/src/modules/facturacion/domain/compute-invoi
 import { initialInvoicingState, removeInvoice, saveInvoice, setPaymentDate } from '@/src/modules/facturacion/domain/invoicing-state'
 import {
   getInvoicingSnapshot,
+  localInvoicingRepository,
   resetInvoicing,
   runInvoicingOperation,
   subscribeToInvoicing,
 } from '@/src/modules/facturacion/infrastructure/local-invoice-store'
 
-const KEY = 'syntia:facturacion-mock:v2'
+const KEY = 'syntia:facturacion-mock:v3'
 
 function fakeWindow() {
   const data = new Map<string, string>()
@@ -213,5 +214,29 @@ describe('resetInvoicing', () => {
       expect(first).toMatchObject({ territory: 'peninsula', kind: 'particular' })
       expect(second).toMatchObject({ territory: 'ue', kind: 'autonomo' })
     })
+  })
+})
+
+describe('localInvoicingRepository', () => {
+  it('opera sobre lo guardado y avisa a los suscriptores', async () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeToInvoicing(listener)
+    const draft = getInvoicingSnapshot().invoices.find((invoice) => invoice.status === 'borrador')!
+
+    const result = await localInvoicingRepository.deleteDraft(draft.id)
+
+    expect(result).toEqual({ ok: true })
+    expect(listener).toHaveBeenCalled()
+    expect(JSON.parse(win.data.get(KEY)!).invoices.some((invoice: { id: string }) => invoice.id === draft.id)).toBe(false)
+    unsubscribe()
+  })
+
+  it('load devuelve la misma instantánea que lee la UI', async () => {
+    await expect(localInvoicingRepository.load()).resolves.toBe(getInvoicingSnapshot())
+  })
+
+  it('lo guardado con la versión anterior del almacén no se lee: se parte de los ejemplos', () => {
+    win.data.set('syntia:facturacion-mock:v2', JSON.stringify({ ...initialInvoicingState(), invoices: [] }))
+    expect(getInvoicingSnapshot().invoices.length).toBeGreaterThan(0)
   })
 })

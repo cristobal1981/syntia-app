@@ -1,5 +1,6 @@
 import type { ClientKind, Territory } from '@/src/modules/facturacion/domain/tax-profile'
 import type { Issuer } from '@/src/modules/facturacion/domain/issuer'
+import type { RectificationCode } from '@/src/modules/facturacion/domain/rectification-reasons'
 
 /** Impuesto indirecto: IGIC en Canarias, IVA en el resto. */
 export type TaxRegime = 'igic' | 'iva'
@@ -46,6 +47,11 @@ export type Invoice = {
   sequence: number | null
   /** Fecha de la factura, `YYYY-MM-DD`. */
   issueDate: string
+  /**
+   * Fecha en que se hizo la operación (`YYYY-MM-DD`), solo si es distinta de la de la factura;
+   * vacía si coinciden. Es obligatorio que figure cuando difiere (RD 1619/2012, art. 6.1.i).
+   */
+  operationDate: string
   /** Fecha de vencimiento del pago, `YYYY-MM-DD`. */
   dueDate: string
   counterpartyName: string
@@ -81,6 +87,8 @@ export type Invoice = {
   /** Factura que rectifica esta (solo en rectificativas). */
   rectifies: string | null
   rectificationReason: string
+  /** Motivo legal tipificado de la rectificativa (R1–R4); `null` en las ordinarias. */
+  rectificationCode: RectificationCode | null
   /** Momento exacto de la expedición (ISO); `null` mientras sea borrador. */
   issuedAt: string | null
   /** Datos del emisor congelados al expedir: cambiar los datos fiscales después no altera la factura. */

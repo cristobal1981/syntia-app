@@ -1,0 +1,17 @@
+-- Quita el índice único de `client_integrations.drive_folder_id` (creado en
+-- 20261008100000_client_drive_public_folder.sql).
+--
+-- Chocaba con el modelo de colaboradores: cada colaborador tiene su propia fila
+-- en `client_integrations` con la carpeta Pública de su titular (la copia
+-- `propagateOwnerIntegrationToWorkers`), así que titular y colaboradores
+-- comparten carpeta a propósito. Donde el índice estuviera activo, dar de alta
+-- un colaborador de un cliente con carpeta, o cambiar la carpeta de un titular
+-- con colaboradores, fallaba con 23505.
+--
+-- Que dos clientes distintos no compartan carpeta lo garantiza la app:
+-- `createClient`/`updateClient` rechazan una carpeta usada por otro cliente,
+-- salvo los colaboradores del propio titular (decidido 2026-12-03: solo escribe
+-- en esta tabla service_role desde el código de la app).
+--
+-- El check de formato `client_integrations_drive_folder_id_format` se mantiene.
+drop index if exists public.client_integrations_drive_folder_id_key;

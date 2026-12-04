@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { isValidPhone } from '@/lib/validation/phone'
 import { timingSafeEqualStrings } from '@/lib/security/timing-safe-equal'
-import { createClientCore } from '@/src/modules/directory/application/directory-mutations'
+import { createClientCore } from '@/src/modules/directory/application/create-client-core'
 import type { CreateClientInput } from '@/src/modules/directory/domain/types'
 import { mapOdooMany2OneId } from '@/src/modules/portal/infrastructure/odoo-json-client'
 

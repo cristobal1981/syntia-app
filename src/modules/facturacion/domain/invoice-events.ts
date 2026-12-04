@@ -18,3 +18,8 @@ export type InvoiceEvent = {
   type: InvoiceEventType
   summary: string
 }
+
+/** El historial de una factura, del apunte más reciente al más antiguo. */
+export function eventsOf(events: readonly InvoiceEvent[], invoiceId: string): InvoiceEvent[] {
+  return events.filter((event) => event.invoiceId === invoiceId).reverse()
+}

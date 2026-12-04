@@ -23,12 +23,14 @@ import {
   getCachedObligacionNotificationSnapshotSafe,
   getCachedPendingSignaturesSnapshotSafe,
   getCachedTramitesSnapshotSafe,
-  isSnapshotLoadedWithin,
   getCachedUnreadChatterCandidates,
   getFreshObligacionNotificationSnapshotSafe,
   getFreshPendingSignaturesSnapshotSafe,
   getFreshTramitesSnapshotSafe,
   getFreshUnreadChatterCandidates,
+  getRecentOrFreshObligacionNotificationSnapshotSafe,
+  getRecentOrFreshPendingSignaturesSnapshotSafe,
+  getRecentOrFreshTramitesSnapshotSafe,
   tramitesSnapshotCacheTag,
 } from '@/src/modules/portal/infrastructure/cached-client-odoo-access'
 import { getOdooModelForRecordKind } from '@/src/modules/portal/infrastructure/portal-record-access'
@@ -110,24 +112,31 @@ export async function loadClientPortalNotifications(input: {
     const persist = input.persist === true
     const snapshotsFromCache = useCache || chatterOnly
 
-    const reuseRecent = (name: 'tramites' | 'obligaciones' | 'firmas') =>
-      !snapshotsFromCache &&
-      input.reuseRecentSnapshotMs !== undefined &&
-      isSnapshotLoadedWithin(name, input.partnerId, input.reuseRecentSnapshotMs)
-    const reusedTramites = reuseRecent('tramites')
+    // Primer sondeo tras cargar una página: la caché compartida dice cuándo se leyó de Odoo, así que
+    // se reutiliza lo que el render acaba de pagar aunque lo leyera otra instancia (antes solo
+    // contaba la memoria de este proceso y en Vercel se releía todo a la vez que la página: 429).
+    const reuseMs = snapshotsFromCache ? undefined : input.reuseRecentSnapshotMs
 
-    const loadTramitesSnapshot =
-      snapshotsFromCache || reusedTramites ? getCachedTramitesSnapshotSafe : getFreshTramitesSnapshotSafe
+    const loadTramitesSnapshot = (partnerId: number) =>
+      reuseMs !== undefined
+        ? getRecentOrFreshTramitesSnapshotSafe(partnerId, reuseMs)
+        : snapshotsFromCache
+          ? getCachedTramitesSnapshotSafe(partnerId)
+          : getFreshTramitesSnapshotSafe(partnerId)
 
-    const loadObligacionSnapshot =
-      snapshotsFromCache || reuseRecent('obligaciones')
-        ? getCachedObligacionNotificationSnapshotSafe
-        : getFreshObligacionNotificationSnapshotSafe
+    const loadObligacionSnapshot = (partnerId: number) =>
+      reuseMs !== undefined
+        ? getRecentOrFreshObligacionNotificationSnapshotSafe(partnerId, reuseMs)
+        : snapshotsFromCache
+          ? getCachedObligacionNotificationSnapshotSafe(partnerId)
+          : getFreshObligacionNotificationSnapshotSafe(partnerId)
 
-    const loadFirmasSnapshot =
-      snapshotsFromCache || reuseRecent('firmas')
-        ? getCachedPendingSignaturesSnapshotSafe
-        : getFreshPendingSignaturesSnapshotSafe
+    const loadFirmasSnapshot = (partnerId: number) =>
+      reuseMs !== undefined
+        ? getRecentOrFreshPendingSignaturesSnapshotSafe(partnerId, reuseMs)
+        : snapshotsFromCache
+          ? getCachedPendingSignaturesSnapshotSafe(partnerId)
+          : getFreshPendingSignaturesSnapshotSafe(partnerId)
 
     const loadUnreadChatter = useCache
       ? getCachedUnreadChatterCandidates
@@ -147,6 +156,7 @@ export async function loadClientPortalNotifications(input: {
       fetchWatchStateForUser(input.actorId),
     ])
 
+    const reusedTramites = 'reusedRecent' in tramitesResult && tramitesResult.reusedRecent
     const tramitesSnap = tramitesResult.data
     const obligSnap = obligResult.data
     const firmasSnap = firmasResult.data

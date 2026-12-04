@@ -1,6 +1,7 @@
 import { emitInvoice, type EmissionIssue } from '@/src/modules/facturacion/domain/emission'
 import { applyInvoiceChanges, canDeleteInvoice } from '@/src/modules/facturacion/domain/invoice-rules'
 import type { InvoiceEvent, InvoiceEventType } from '@/src/modules/facturacion/domain/invoice-events'
+import { buildIssueRecord, type InvoiceRecord } from '@/src/modules/facturacion/domain/invoice-record'
 import { DEMO_ISSUER, type Issuer } from '@/src/modules/facturacion/domain/issuer'
 import { validateProduct, SAMPLE_PRODUCTS, type Product } from '@/src/modules/facturacion/domain/products'
 import { canDeleteParty, validateParty, type Party } from '@/src/modules/facturacion/domain/party-directory'
@@ -21,10 +22,33 @@ export type InvoicingState = {
   products: Product[]
   issuer: Issuer
   events: InvoiceEvent[]
+  /** Registro de facturación: solo crece, uno por cada factura emitida. */
+  records: InvoiceRecord[]
+}
+
+/** Registros de las emitidas de ejemplo, en el orden en que se emitieron. */
+function sampleRecords(invoices: readonly Invoice[]): InvoiceRecord[] {
+  const issued = invoices
+    .filter((invoice) => invoice.status === 'definitiva' && invoice.issuedAt)
+    .sort((a, b) => a.issuedAt!.localeCompare(b.issuedAt!))
+  return issued.reduce<InvoiceRecord[]>(
+    (records, invoice) => [
+      ...records,
+      buildIssueRecord(invoice, records, { id: `registro-${invoice.id}`, now: new Date(invoice.issuedAt!) }),
+    ],
+    []
+  )
 }
 
 export function initialInvoicingState(): InvoicingState {
-  return { invoices: [...SAMPLE_INVOICES], parties: [...SAMPLE_PARTIES], products: [...SAMPLE_PRODUCTS], issuer: DEMO_ISSUER, events: [] }
+  return {
+    invoices: [...SAMPLE_INVOICES],
+    parties: [...SAMPLE_PARTIES],
+    products: [...SAMPLE_PRODUCTS],
+    issuer: DEMO_ISSUER,
+    events: [],
+    records: sampleRecords(SAMPLE_INVOICES),
+  }
 }
 
 /** Dependencias externas (reloj e identificadores) para que las operaciones sean deterministas. */
@@ -48,6 +72,8 @@ function label(invoice: Invoice): string {
 /** Campos de contenido que puede traer el formulario; el resto del ciclo de vida lo gestionan las operaciones. */
 const CONTENT_KEYS = [
   'issueDate',
+  'dateReason',
+  'operationDate',
   'dueDate',
   'counterpartyName',
   'counterpartyTaxId',
@@ -65,6 +91,7 @@ const CONTENT_KEYS = [
   'withholdingCents',
   'taxNote',
   'totalCents',
+  'paymentMethod',
   'paymentDate',
   'review',
   'source',
@@ -122,16 +149,18 @@ export function saveInvoice(
     }
   }
 
+  const saved = { ...state, invoices: state.invoices.map((invoice) => (invoice.id === existing.id ? result.invoice : invoice)) }
+  // El editor guarda solo mientras se escribe: sin cambios no se anota nada, y una tanda de
+  // cambios seguidos de un borrador deja un único apunte (el último del historial ya es ese).
+  const unchanged = CONTENT_KEYS.every((key) => JSON.stringify(existing[key]) === JSON.stringify(result.invoice[key]))
+  const lastOwn = state.events.findLast((event) => event.invoiceId === existing.id)
+  const sameBurst = existing.status === 'borrador' && lastOwn?.type === 'modificada' && state.events.at(-1) === lastOwn
+  if (unchanged || sameBurst) return { ok: true, invoice: result.invoice, state: saved }
+
   return {
     ok: true,
     invoice: result.invoice,
-    state: withEvent(
-      { ...state, invoices: state.invoices.map((invoice) => (invoice.id === existing.id ? result.invoice : invoice)) },
-      context,
-      'modificada',
-      existing.id,
-      `Factura ${label(existing)} modificada`
-    ),
+    state: withEvent(saved, context, 'modificada', existing.id, `Factura ${label(existing)} modificada`),
   }
 }
 
@@ -148,11 +177,18 @@ export function emitDraft(state: InvoicingState, invoiceId: string, context: Ope
   const result = emitInvoice(draft, state.issuer, state.invoices, context.now)
   if (!result.ok) return { ok: false, error: 'invalid', issues: result.issues, state }
 
+  // La factura y su registro de alta se guardan en la misma operación: o los dos o ninguno.
+  const record = buildIssueRecord(result.invoice, state.records, { id: context.newId(), now: context.now })
+
   return {
     ok: true,
     invoice: result.invoice,
     state: withEvent(
-      { ...state, invoices: state.invoices.map((invoice) => (invoice.id === draft.id ? result.invoice : invoice)) },
+      {
+        ...state,
+        invoices: state.invoices.map((invoice) => (invoice.id === draft.id ? result.invoice : invoice)),
+        records: [...state.records, record],
+      },
       context,
       'expedida',
       draft.id,

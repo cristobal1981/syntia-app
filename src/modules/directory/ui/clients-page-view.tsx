@@ -196,6 +196,7 @@ export function ClientsPageView({
           </Select>
           <Button
             type="button"
+            variant="outline"
             size="sm"
             onClick={handleBulkAssign}
             disabled={bulkPending}

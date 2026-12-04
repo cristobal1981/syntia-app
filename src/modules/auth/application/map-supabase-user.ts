@@ -1,15 +1,10 @@
 import type { User } from '@supabase/supabase-js'
 
+import { parsePortalRole } from '@/src/modules/auth/domain/portal-role'
 import type { PortalRole, PortalUser } from '@/src/modules/auth/domain/types'
 
-const VALID_ROLES: PortalRole[] = ['advisor', 'admin', 'client']
-
 function resolveRole(metadata: Record<string, unknown> | undefined): PortalRole {
-  const role = metadata?.role
-  if (typeof role === 'string' && VALID_ROLES.includes(role as PortalRole)) {
-    return role as PortalRole
-  }
-  return 'client'
+  return parsePortalRole(metadata?.role) ?? 'client'
 }
 
 /** Fallback cuando no hay fila en public.users. El rol canónico vive en public.users. */
