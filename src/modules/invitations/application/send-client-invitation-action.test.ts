@@ -79,6 +79,18 @@ describe('sendClientInvitationAction', () => {
     expect(m.sendEmail).not.toHaveBeenCalled()
   })
 
+  it('apagada en producción: forbidden sin registrar ni enviar nada', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production')
+    try {
+      expect(await sendClientInvitationAction({ email: 'a@b.es' })).toEqual({ ok: false, error: 'forbidden' })
+      expect(m.checkRateLimit).not.toHaveBeenCalled()
+      expect(m.record).not.toHaveBeenCalled()
+      expect(m.sendEmail).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('sin sesión es forbidden', async () => {
     m.getSession.mockResolvedValue(null)
 

@@ -1,6 +1,7 @@
 'use server'
 
 import { getSession } from '@/src/modules/auth/application/get-session'
+import { isClientInvitationsEnabled } from '@/src/modules/invitations/domain/invitations-availability'
 import {
   getRemainingInvitations,
   MAX_INVITATIONS_PER_CLIENT,
@@ -14,7 +15,7 @@ export type ClientInvitationQuotaResult =
 /** Cupo de invitaciones que le quedan al cliente, para mostrarlo al abrir el diálogo. */
 export async function getClientInvitationQuotaAction(): Promise<ClientInvitationQuotaResult> {
   const session = await getSession()
-  if (!session || session.user.role !== 'client') {
+  if (!isClientInvitationsEnabled() || !session || session.user.role !== 'client') {
     return { ok: false, error: 'forbidden' }
   }
 

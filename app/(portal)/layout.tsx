@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 
 import { getSession } from '@/src/modules/auth/application/get-session'
 import { getNavForUser } from '@/src/modules/automatizaciones/application/get-nav-for-user'
+import { isClientInvitationsEnabled } from '@/src/modules/invitations/domain/invitations-availability'
 import { getWorkerWriteSections } from '@/src/modules/colaboradores/application/get-worker-write-sections'
 import { PortalShell } from '@/src/modules/portal/ui/portal-shell'
 import { PortalPageSkeletonBody } from '@/src/modules/portal/ui/skeletons'
@@ -50,6 +51,7 @@ async function PortalSessionShell({ children }: { children: React.ReactNode }) {
       user={session.user}
       navItems={navItems}
       workerWriteSections={workerWriteSections}
+      invitationsEnabled={isClientInvitationsEnabled()}
       viewingAs={
         session.viewingAs
           ? { clientName: session.user.companyName || session.user.name }
