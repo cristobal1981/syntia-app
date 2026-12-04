@@ -3,29 +3,19 @@
 import { replaceUrlShallow } from '@/src/modules/portal/ui/shallow-url'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { AlarmClock, CalendarCheck, SearchX } from 'lucide-react'
+import { CalendarCheck, ChevronDown, CircleCheck } from 'lucide-react'
 
 import { PortalEmptyState } from '@/components/ui/portal-empty-state'
-
 import { AppLink, appLinkPortalClassName } from '@/components/ui/app-link'
 import { obligaciones } from '@/content/obligaciones'
 import { cn } from '@/lib/utils'
-import { attachObligacionDeadlineInfo, categorizeObligaciones } from '@/src/modules/obligaciones/domain/categorize-obligaciones'
-import {
-  filterObligacionListRows,
-} from '@/src/modules/obligaciones/domain/filter-obligaciones-list'
-import { groupObligacionesByModel } from '@/src/modules/obligaciones/domain/group-obligaciones-by-model'
+import { attachObligacionDeadlineInfo } from '@/src/modules/obligaciones/domain/categorize-obligaciones'
+import { buildObligacionesOverview } from '@/src/modules/obligaciones/domain/obligaciones-overview'
 import { parseObligacionOpenParam } from '@/src/modules/portal/domain/portal-notifications-types'
 import { flattenObligacionesYear } from '@/src/modules/obligaciones/domain/sort-obligaciones-list'
-import type {
-  ObligacionTask,
-  ObligacionesSnapshot,
-} from '@/src/modules/obligaciones/domain/types'
-import { ObligacionClosedYears } from '@/src/modules/obligaciones/ui/obligacion-closed-years'
+import type { ObligacionTask, ObligacionesSnapshot } from '@/src/modules/obligaciones/domain/types'
 import { ObligacionDetailDrawer } from '@/src/modules/obligaciones/ui/obligacion-detail-drawer'
-import { ObligacionModelGroupsList } from '@/src/modules/obligaciones/ui/obligacion-model-groups-list'
-import { ObligacionUrgentList } from '@/src/modules/obligaciones/ui/obligacion-urgent-list'
-import { PortalSearchToolbar } from '@/src/modules/portal/ui/portal-search-toolbar'
+import { ObligacionRow } from '@/src/modules/obligaciones/ui/obligacion-row'
 
 type ObligacionesPageViewProps = {
   data: ObligacionesSnapshot
@@ -34,50 +24,17 @@ type ObligacionesPageViewProps = {
 export function ObligacionesPageView({ data }: ObligacionesPageViewProps) {
   const searchParams = useSearchParams()
   const [selectedTask, setSelectedTask] = useState<ObligacionTask | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [pendingPage, setPendingPage] = useState(1)
 
-  useEffect(() => {
-    const q = searchParams.get('q')
-    if (!q) return
+  const allRows = useMemo(() => data.years.flatMap((year) => flattenObligacionesYear(year)), [data.years])
+  const rowsWithDeadline = useMemo(() => attachObligacionDeadlineInfo(allRows), [allRows])
+  const overview = useMemo(() => buildObligacionesOverview(rowsWithDeadline), [rowsWithDeadline])
 
-    // Semilla única desde el query param de la URL, y limpia la URL con
-    // router.replace (efecto externo real, no puede hacerse en el render).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSearchQuery(q)
-    replaceUrlShallow('/obligaciones')
-  }, [searchParams])
-
-  const hasAnyData = data.years.some((year) => flattenObligacionesYear(year).length > 0)
-
-  const allRows = useMemo(
-    () => data.years.flatMap((year) => flattenObligacionesYear(year)),
-    [data.years]
-  )
-
-  const categorized = useMemo(() => {
-    const filtered = filterObligacionListRows(allRows, searchQuery)
-    return categorizeObligaciones(attachObligacionDeadlineInfo(filtered))
-  }, [allRows, searchQuery])
-
-  const pendingGroups = useMemo(
-    () => groupObligacionesByModel(categorized.pending),
-    [categorized.pending]
-  )
-
-  // Ajuste durante el render (no en un efecto): vuelve a la página 1 cuando
-  // cambia el resultado filtrado de "En curso".
-  const [prevPendingResetKey, setPrevPendingResetKey] = useState([
-    pendingGroups.length,
-    searchQuery,
-  ])
-  if (pendingGroups.length !== prevPendingResetKey[0] || searchQuery !== prevPendingResetKey[1]) {
-    setPrevPendingResetKey([pendingGroups.length, searchQuery])
-    setPendingPage(1)
-  }
-
-  const hasAnyVisibleResult =
-    categorized.urgent.length > 0 || categorized.pending.length > 0 || categorized.closedByYear.length > 0
+  const [chosenYear, setChosenYear] = useState<number | null>(null)
+  // El histórico se consulta poco: empieza recogido.
+  const [closedOpen, setClosedOpen] = useState(false)
+  const closedTotal = overview.closedYears.reduce((total, group) => total + group.rows.length, 0)
+  const closedYear =
+    overview.closedYears.find((group) => group.year === chosenYear) ?? overview.closedYears[0] ?? null
 
   const handledOpenParamRef = useRef<string | null>(null)
 
@@ -104,123 +61,130 @@ export function ObligacionesPageView({ data }: ObligacionesPageViewProps) {
     replaceUrlShallow('/obligaciones')
   }, [allRows, searchParams])
 
-  // El drawer necesita periodo y plazo, que la lista ya calcula: se
-  // resuelven por id desde las filas completas, no desde la tarea pulsada.
-  const selectedRow = useMemo(() => {
-    if (!selectedTask) return null
-    const row = allRows.find((entry) => entry.id === selectedTask.id)
-    return row ? attachObligacionDeadlineInfo([row])[0] ?? null : null
-  }, [allRows, selectedTask])
+  const selectedRow = useMemo(
+    () => (selectedTask ? rowsWithDeadline.find((entry) => entry.id === selectedTask.id) ?? null : null),
+    [rowsWithDeadline, selectedTask]
+  )
 
   const handleDrawerOpenChange = useCallback((nextOpen: boolean) => {
     if (!nextOpen) setSelectedTask(null)
   }, [])
 
+  const drawer = (
+    <ObligacionDetailDrawer task={selectedRow} open={selectedRow !== null} onOpenChange={handleDrawerOpenChange} />
+  )
+
+  if (allRows.length === 0) {
+    return (
+      <>
+        <PortalEmptyState icon={CalendarCheck} title={obligaciones.emptyTitle} description={obligaciones.emptyDescription} />
+        {drawer}
+      </>
+    )
+  }
+
   return (
-    <div className="flex flex-col gap-8">
-      {hasAnyData ? (
-        <div className="flex flex-col gap-6">
-          <div className="flex justify-end">
-            <AppLink
-              href="/guias/modelos-aeat"
-              className={cn('text-sm', appLinkPortalClassName)}
-            >
-              {obligaciones.guideLink}
-            </AppLink>
+    <div className="flex flex-col gap-10">
+      <section className="flex flex-col gap-3" aria-labelledby="obligaciones-por-presentar">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <div>
+            <h2 id="obligaciones-por-presentar" className="font-sans text-lg font-semibold text-foreground">
+              {obligaciones.open.title}
+              {overview.open.length > 0 ? (
+                <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">{overview.open.length}</span>
+              ) : null}
+            </h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">{obligaciones.open.description}</p>
           </div>
-
-          <PortalSearchToolbar
-            searchId="obligaciones-search"
-            searchLabel={obligaciones.search.searchLabel}
-            searchPlaceholder={obligaciones.search.searchPlaceholder}
-            query={searchQuery}
-            onQueryChange={setSearchQuery}
-            clearLabel={obligaciones.search.clearSearch}
-          />
-
-          {hasAnyVisibleResult ? (
-            <div className="flex flex-col gap-8">
-              {categorized.urgent.length > 0 ? (
-                <section className="flex flex-col gap-3">
-                  <div className="grid grid-cols-[auto_1fr] items-center gap-x-2.5 gap-y-0.5">
-                    <span
-                      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                      aria-hidden
-                    >
-                      <AlarmClock className="size-4" />
-                    </span>
-                    <h2 className="font-sans text-lg font-semibold text-foreground">
-                      {obligaciones.urgent.title}
-                    </h2>
-                    <div aria-hidden />
-                    <p className="text-sm text-muted-foreground">
-                      {obligaciones.urgent.description}
-                    </p>
-                  </div>
-                  <ObligacionUrgentList rows={categorized.urgent} onOpenTask={setSelectedTask} />
-                </section>
-              ) : null}
-
-              {categorized.pending.length > 0 ? (
-                <section className="flex flex-col gap-3">
-                  <div>
-                    <h2 className="font-sans text-lg font-semibold text-foreground">
-                      {obligaciones.pending.title}
-                    </h2>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {obligaciones.pending.description}
-                    </p>
-                  </div>
-                  <div className="portal-home-card overflow-hidden rounded-xl p-4">
-                    <ObligacionModelGroupsList
-                      groups={pendingGroups}
-                      page={pendingPage}
-                      onPageChange={setPendingPage}
-                      paginationId="obligaciones-en-curso-pagination"
-                      onOpenTask={setSelectedTask}
-                    />
-                  </div>
-                </section>
-              ) : null}
-
-              {categorized.closedByYear.length > 0 ? (
-                <section className="flex flex-col gap-3">
-                  <div>
-                    <h2 className="font-sans text-lg font-semibold text-foreground">
-                      {obligaciones.closed.title}
-                    </h2>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {obligaciones.closed.description}
-                    </p>
-                  </div>
-                  <ObligacionClosedYears
-                    closedByYear={categorized.closedByYear}
-                    onOpenTask={setSelectedTask}
-                  />
-                </section>
-              ) : null}
-            </div>
-          ) : (
-            <PortalEmptyState
-              icon={SearchX}
-              title={obligaciones.search.noResultsTitle}
-              description={obligaciones.search.noResultsDescription}
-            />
-          )}
+          <AppLink href="/guias/modelos-aeat" className={cn('text-sm', appLinkPortalClassName)}>
+            {obligaciones.guideLink}
+          </AppLink>
         </div>
-      ) : (
-        <PortalEmptyState
-          icon={CalendarCheck}
-          title={obligaciones.emptyTitle}
-          description={obligaciones.emptyDescription}
-        />
-      )}
+        {overview.open.length > 0 ? (
+          <ul className="portal-home-card divide-y divide-border overflow-hidden rounded-xl">
+            {overview.open.map((row) => (
+              <ObligacionRow key={row.id} row={row} variant="open" showYear onOpenTask={setSelectedTask} />
+            ))}
+          </ul>
+        ) : (
+          <p className="portal-home-card flex items-center gap-3 rounded-xl px-4 py-4 text-sm text-foreground">
+            <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden />
+            {obligaciones.open.allClear}
+          </p>
+        )}
+      </section>
 
-      <ObligacionDetailDrawer
-        task={selectedRow}
-        open={selectedRow !== null}
-        onOpenChange={handleDrawerOpenChange}
-      />
+      {closedYear ? (
+        <section className="flex flex-col gap-3" aria-labelledby="obligaciones-presentados">
+          <button
+            type="button"
+            onClick={() => setClosedOpen((value) => !value)}
+            aria-expanded={closedOpen}
+            aria-controls="obligaciones-presentados-lista"
+            className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-muted/25"
+          >
+            <div>
+              <h2 id="obligaciones-presentados" className="font-sans text-lg font-semibold text-foreground">
+                {obligaciones.closed.title}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {closedTotal === 1
+                  ? obligaciones.closed.totalOne
+                  : obligaciones.closed.totalMany.replace('{count}', String(closedTotal))}
+              </p>
+            </div>
+            <ChevronDown
+              className={cn(
+                'size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                closedOpen && 'rotate-180'
+              )}
+              aria-hidden
+            />
+          </button>
+          {closedOpen ? (
+            <div id="obligaciones-presentados-lista" className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="text-sm text-muted-foreground">
+                  {closedYear.year > 0 ? `${closedYear.yearLabel} · ` : ''}
+                  {closedYear.rows.length === 1
+                    ? obligaciones.closed.countOne
+                    : obligaciones.closed.countMany.replace('{count}', String(closedYear.rows.length))}
+                </p>
+                {overview.closedYears.length > 1 ? (
+                  <div role="group" aria-label={obligaciones.closed.yearsLabel} className="flex flex-wrap gap-1.5">
+                    {overview.closedYears.map((group) => {
+                      const active = group.year === closedYear.year
+                      return (
+                        <button
+                          key={group.year}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setChosenYear(group.year)}
+                          className={cn(
+                            'min-h-9 cursor-pointer rounded-full border px-3.5 text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            active
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                          )}
+                        >
+                          {group.year > 0 ? group.yearLabel : obligaciones.yearFallbackLabel}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+              </div>
+              <ul className="portal-home-card divide-y divide-border overflow-hidden rounded-xl">
+                {closedYear.rows.map((row) => (
+                  <ObligacionRow key={row.id} row={row} variant="closed" showYear={false} onOpenTask={setSelectedTask} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {drawer}
     </div>
   )
 }
@@ -231,11 +195,7 @@ type ObligacionesStateViewProps = {
   variant?: 'default' | 'destructive'
 }
 
-export function ObligacionesStateView({
-  title,
-  description,
-  variant = 'default',
-}: ObligacionesStateViewProps) {
+export function ObligacionesStateView({ title, description, variant = 'default' }: ObligacionesStateViewProps) {
   return (
     <div
       className={cn(

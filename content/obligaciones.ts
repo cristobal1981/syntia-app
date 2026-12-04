@@ -8,44 +8,25 @@ export const obligaciones = {
   emptyTitle: 'Sin obligaciones registradas',
   emptyDescription:
     'Todavía no hay obligaciones fiscales visibles en tu cuenta. Si acabas de incorporarte, tu asesor las activará pronto.',
-  columns: {
-    period: 'Periodo',
-    name: 'Modelo',
-    stage: 'Estado',
-    deadline: 'Vencimiento',
-    documents: 'Documentos',
-  },
   list: {
     viewDocuments: 'Ver documentos',
     downloadZip: 'Descargar todo',
+    noDeadline: 'Sin fecha',
+    documentsOne: '1 documento',
+    documentsMany: '{count} documentos',
   },
-  deadlineStatus: {
-    overdue: 'Atrasado',
-    dueSoon: 'Vence pronto',
-    none: '—',
-  },
-  search: {
-    searchLabel: 'Buscar en obligaciones',
-    searchPlaceholder:
-      'Buscar por modelo, periodo o concepto (ej. alquiler, IVA)…',
-    clearSearch: 'Borrar búsqueda',
-    noResultsTitle: 'Sin resultados',
-    noResultsDescription:
-      'No hay modelos que coincidan con tu búsqueda. Prueba con otro término.',
-  },
-  urgent: {
-    title: 'Qué toca ahora',
-    description: 'Lo atrasado y lo que vence en los próximos días, sea del año que sea.',
-  },
-  pending: {
-    title: 'En curso',
-    description: 'El resto de modelos en marcha, sin plazo inminente.',
+  open: {
+    title: 'Por presentar',
+    description: 'Ordenado por fecha límite: lo atrasado y lo que vence antes, arriba.',
+    allClear: 'Todo al día: no tienes modelos por presentar.',
   },
   closed: {
-    title: 'Hecho',
-    description: 'Modelos ya presentados, agrupados por año.',
-    countOne: '1 modelo presentado',
-    countMany: '{count} modelos presentados',
+    title: 'Presentados',
+    yearsLabel: 'Ejercicio',
+    countOne: '1 modelo',
+    countMany: '{count} modelos',
+    totalOne: '1 modelo presentado',
+    totalMany: '{count} modelos presentados',
   },
   guideLink: '¿Para qué sirve cada modelo?',
   taskStates: {
