@@ -178,7 +178,7 @@ describe('buildPortalSearchActions', () => {
     expect(buildPortalSearchActions('advisor', 'factura', new Set())).toEqual([])
   })
 
-  it('returns tramites, obligaciones and documentos actions for a client with no allowedHrefs restriction', () => {
+  it('returns tramites and documentos actions for a client with no allowedHrefs restriction', () => {
     const result = buildPortalSearchActions('client', 'factura 303')
 
     expect(result).toEqual([
@@ -188,14 +188,6 @@ describe('buildPortalSearchActions', () => {
         label: 'Buscar trámites: «factura 303»',
         href: '/tramites?q=factura%20303',
         icon: 'procedures',
-        keywords: [],
-      },
-      {
-        id: 'action:obligaciones',
-        kind: 'action',
-        label: 'Buscar obligaciones: «factura 303»',
-        href: '/obligaciones?q=factura%20303',
-        icon: 'obligations',
         keywords: [],
       },
       {
@@ -217,13 +209,13 @@ describe('buildPortalSearchActions', () => {
   })
 
   it('omits the tramites action when /tramites is not in allowedHrefs', () => {
-    const result = buildPortalSearchActions('client', 'factura', new Set(['/obligaciones']))
+    const result = buildPortalSearchActions('client', 'factura', new Set(['/documentos']))
 
-    expect(result.map((item) => item.id)).toEqual(['action:obligaciones'])
+    expect(result.map((item) => item.id)).toEqual(['action:documentos'])
   })
 
-  it('omits the obligaciones action when /obligaciones is not in allowedHrefs', () => {
-    const result = buildPortalSearchActions('worker', 'factura', new Set(['/tramites']))
+  it('never offers an obligaciones search: that page has no search box', () => {
+    const result = buildPortalSearchActions('worker', 'factura', new Set(['/tramites', '/obligaciones']))
 
     expect(result.map((item) => item.id)).toEqual(['action:tramites'])
   })

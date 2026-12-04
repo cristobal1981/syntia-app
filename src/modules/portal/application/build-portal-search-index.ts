@@ -94,16 +94,6 @@ export function buildPortalSearchActions(
         keywords: [],
       })
     }
-    if (!allowedHrefs || allowedHrefs.has('/obligaciones')) {
-      actions.push({
-        id: 'action:obligaciones',
-        kind: 'action',
-        label: portal.search.actions.obligaciones.replace('{query}', trimmed),
-        href: `/obligaciones?q=${encoded}`,
-        icon: 'obligations',
-        keywords: [],
-      })
-    }
     if (!allowedHrefs || allowedHrefs.has('/documentos')) {
       actions.push({
         id: 'action:documentos',

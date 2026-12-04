@@ -22,7 +22,8 @@ import { isTaskClosed } from '@/src/modules/tramites/domain/map-task-state'
 
 const copy = obligaciones.detail
 
-function formatDeadlineDistance(days: number): string {
+/** «Hoy», «Mañana», «En N días», «Atrasado N días». */
+export function formatDeadlineDistance(days: number): string {
   if (days === 0) return copy.daysToday
   if (days === 1) return copy.daysOne
   if (days > 1) return copy.daysMany.replace('{count}', String(days))
@@ -57,7 +58,7 @@ export function ObligacionDrawerFacts({ row }: ObligacionDrawerFactsProps) {
   const LeadIcon = closed ? CalendarCheck : urgent ? AlarmClock : CalendarClock
 
   return (
-    <div className="flex items-start gap-3 border-b border-border px-6 py-4">
+    <div className="flex items-center gap-3 border-b border-border px-6 py-4">
       <span
         className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/60 dark:bg-muted/40"
         aria-hidden
