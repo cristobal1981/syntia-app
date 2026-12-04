@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import Link from 'next/link'
 import { FilePenLine, HandCoins, Lock, Printer, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -66,6 +66,7 @@ type InvoicePanelContentProps = {
 export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'documento' }: InvoicePanelContentProps) {
   const { allInvoices, issuer, events, records, today } = useFacturacion()
   const [tab, setTab] = useState<Tab>(initialTab)
+  const [printing, setPrinting] = useState(false)
   const [rectifying, setRectifying] = useState(false)
 
   const isDraft = invoice.status === 'borrador'
@@ -155,9 +156,14 @@ export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'docu
               variant="ghost"
               className="ml-auto"
               onClick={() => {
-                // Solo se imprime la hoja de la factura (globals.css), así que tiene que estar a la vista.
-                flushSync(() => setTab('documento'))
+                // Solo se imprime la copia de la hoja que se monta en <body> (globals.css).
+                flushSync(() => setPrinting(true))
+                // El nombre que el navegador propone para el PDF sale del título de la página.
+                const title = document.title
+                document.title = invoice.invoiceNumber || title
                 window.print()
+                document.title = title
+                setPrinting(false)
               }}
             >
               <Printer aria-hidden />
@@ -167,6 +173,14 @@ export function InvoicePanelContent({ invoice, onOpenInvoice, initialTab = 'docu
         </div>
       </header>
 
+      {printing
+        ? createPortal(
+            <div className="invoice-print-root">
+              <InvoiceDocument invoice={invoice} currentIssuer={issuer} original={original} />
+            </div>,
+            document.body
+          )
+        : null}
       <PanelTabs label={copy.tabsLabel} tabs={TABS} labels={copy.tabs} value={tab} onChange={setTab} idPrefix="panel">
         {tab === 'documento' ? (
           <>
