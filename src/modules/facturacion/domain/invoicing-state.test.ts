@@ -374,7 +374,15 @@ describe('datos de ejemplo', () => {
 
   it('cada tercero de las facturas tiene su ficha en el directorio y un NIF válido', () => {
     const taxIds = new Set(state.parties.map((party) => party.taxId))
-    for (const invoice of state.invoices) expect(taxIds.has(invoice.counterpartyTaxId), invoice.counterpartyName).toBe(true)
+    for (const invoice of state.invoices) {
+      // El único sin cliente es un borrador a medias: no tiene ficha porque aún no hay cliente.
+      if (!invoice.counterpartyTaxId) {
+        expect(invoice.status, invoice.id).toBe('borrador')
+        continue
+      }
+      expect(taxIds.has(invoice.counterpartyTaxId), invoice.counterpartyName).toBe(true)
+    }
+    expect(state.invoices.filter((invoice) => !invoice.counterpartyName).map((invoice) => invoice.id)).toEqual(['ejemplo-19'])
   })
 })
 

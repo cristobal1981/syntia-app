@@ -84,10 +84,11 @@ function sample(spec: SampleSpec): Invoice {
 }
 
 const T = SAMPLE_THIRD_PARTIES
+const NO_CLIENT: Third = { name: '', taxId: '', address: '' }
 
 /**
  * Facturas de ejemplo de un autónomo canario ficticio (diseño gráfico), repartidas por
- * 2026: facturas ya expedidas (inalterables), una rectificativa y un borrador.
+ * 2026: facturas ya expedidas (inalterables), una rectificativa y dos borradores (uno sin cliente).
  */
 export const SAMPLE_INVOICES: readonly Invoice[] = [
   sample({ id: 'ejemplo-01', sequence: 1, issueDate: '2026-01-15', third: T.hotel, concept: 'Diseño de identidad visual', categoryId: 'servicios', baseEuros: 1800, paymentDate: '2026-02-10', review: 'revisada' }),
@@ -98,4 +99,11 @@ export const SAMPLE_INVOICES: readonly Invoice[] = [
   sample({ id: 'ejemplo-11', sequence: 5, issueDate: '2026-09-09', third: T.agencia, concept: 'Campaña de verano', categoryId: 'servicios', baseEuros: 2750, withholdingRate: 15 }),
   sample({ id: 'ejemplo-14', sequence: 6, issueDate: '2026-10-08', third: T.hotel, concept: 'Mantenimiento de marca, 4T', categoryId: 'servicios', baseEuros: 600 }),
   sample({ id: 'ejemplo-15', draft: true, issueDate: '2026-10-15', third: T.hotel, concept: 'Diseño de la web corporativa', categoryId: 'servicios', baseEuros: 1500, withholdingRate: 15 }),
+  // Noviembre y diciembre: para que el inicio no se vea vacío en «Este mes». El orden de los
+  // clientes (del más reciente al más antiguo) se mantiene para que sus ids de ejemplo no cambien.
+  sample({ id: 'ejemplo-16', sequence: 7, issueDate: '2026-11-10', third: T.restaurante, concept: 'Menú de temporada', categoryId: 'servicios', baseEuros: 480, paymentDate: '2026-11-30' }),
+  sample({ id: 'ejemplo-17', sequence: 8, issueDate: '2026-11-24', third: T.agencia, concept: 'Folletos de invierno', categoryId: 'servicios', baseEuros: 1350, withholdingRate: 15 }),
+  sample({ id: 'ejemplo-18', sequence: 9, issueDate: '2026-12-02', third: T.hotel, concept: 'Felicitación navideña', categoryId: 'servicios', baseEuros: 720 }),
+  // Borrador a medias: aún sin cliente, así que solo tiene base y no se puede emitir.
+  sample({ id: 'ejemplo-19', draft: true, issueDate: '2026-12-03', third: NO_CLIENT, concept: 'Rediseño del logotipo', categoryId: 'servicios', baseEuros: 900 }),
 ]

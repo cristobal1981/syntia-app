@@ -306,10 +306,12 @@ describe('inicio: el libro de facturas', () => {
     const summary = summaryOf(html)
     expect(summary).toContain('Resumen')
     for (const label of ['Pendiente', 'Vencido', 'Borradores', 'Octubre']) expect(summary).toContain(label)
-    expect(summary).toContain('4.188,50 €')
+    // Pendiente: lo de antes (4.188,50 €) más F-2026-0008 (1.242,00 €) y F-2026-0009 (770,40 €).
+    expect(summary).toContain('6.200,90 €')
     expect(summary).toContain('3.546,50 €')
+    expect(summary).toMatch(/Borradores 2 1 sin cliente/)
     expect(summary).toContain('−78 % vs sep')
-    expect(pressed(html)).toEqual(['Todas ( 8 )'])
+    expect(pressed(html)).toEqual(['Todas ( 12 )'])
     expect(html).toContain('aria-label="Filtrar facturas"')
     // Las tarjetas solo informan: ningún botón en la franja.
     expect(summaryHtml(html)).not.toContain('<button')
@@ -387,7 +389,7 @@ describe('inicio: el libro de facturas', () => {
 
   it('un filtro desconocido en la URL se ignora: se ven todas', () => {
     const html = home('ver=lo-que-sea')
-    expect(pressed(html)).toEqual(['Todas ( 8 )'])
+    expect(pressed(html)).toEqual(['Todas ( 12 )'])
     expect(text(html)).toContain('F-2026-0006')
   })
 })
